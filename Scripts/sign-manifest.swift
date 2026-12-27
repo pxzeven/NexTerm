@@ -1,0 +1,122 @@
+import CryptoKit
+import Foundation
+import Security
+
+// NexTerm release manifest signer (Roadmap Task 4).
+//
+// Usage: swift Scripts/sign-manifest.swift <dmg-path> <version>
+//
+// Reads the Ed25519 private key from the macOS Keychain (service
+// com.liam.nexterm.release-key, account release-signing; value is the
+// base64-encoded 32-byte raw seed written by make-release-key.command),
+// computes the DMG's SHA-256 + size, writes update-manifest.json
+// (schema v1) next to the DMG, signs the exact manifest bytes, and
+// writes update-manifest.json.sig (base64 signature text).
+// The private key is never printed and never leaves the Keychain
+// except into this process's memory.
+
+let service = "com.liam.nexterm.release-key"
+let account = "release-signing"
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write("ERROR: \(message)\n".data(using: .utf8)!)
+    exit(1)
+}
+
+let args = CommandLine.arguments
+guard args.count == 3 else {
+    fail("usage: swift Scripts/sign-manifest.swift <dmg-path> <version>")
+}
+let dmgPath = args[1]
+let version = args[2]
+let dmgURL = URL(fileURLWithPath: dmgPath)
+let filename = dmgURL.lastPathComponent
+guard filename == "NexTerm-\(version).dmg" else {
+    fail("DMG filename must be NexTerm-\(version).dmg (got \(filename))")
+}
+
+// --- Read private key from Keychain (never printed) -------------------
+let query: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: service,
+    kSecAttrAccount as String: account,
+    kSecReturnData as String: true,
+    kSecMatchLimit as String: kSecMatchLimitOne,
+]
+var item: CFTypeRef?
+let status = SecItemCopyMatching(query as CFDictionary, &item)
+guard status == errSecSuccess, let keyData = item as? Data,
+      let keyBase64 = String(data: keyData, encoding: .utf8),
+      let seed = Data(base64Encoded:
+        keyBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
+      seed.count == 32,
+      let privateKey = try? Curve25519.Signing.PrivateKey(
+        rawRepresentation: seed) else {
+    fail("Release key မတွေ့ဘူး / Release signing key not found in "
+        + "Keychain. Run make-release-key.command first "
+        + "(double-click it), then re-run release.command.")
+}
+
+// --- Hash the DMG (streaming) -----------------------------------------
+guard let handle = try? FileHandle(forReadingFrom: dmgURL) else {
+    fail("DMG ဖတ်လို့မရဘူး / Cannot read \(dmgPath)")
+}
+var hasher = SHA256()
+var size: Int64 = 0
+while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+    size += Int64(chunk.count)
+    hasher.update(data: chunk)
+}
+try? handle.close()
+guard size > 0 else { fail("DMG is empty: \(dmgPath)") }
+let sha256 = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+
+// --- Write manifest (exact bytes are what gets signed) ----------------
+let manifest: [String: Any] = [
+    "schema_version": 1,
+    "product": "NexTerm",
+    "version": version,
+    "minimum_macos": "13.0",
+    "artifacts": [[
+        "filename": filename,
+        "url": "https://github.com/pxzeven/NexTerm/releases/download/"
+            + "v\(version)/\(filename)",
+        "sha256": sha256,
+        "size": size,
+        "architecture": "universal",
+    ]],
+]
+guard let manifestData = try? JSONSerialization.data(
+    withJSONObject: manifest, options: [.sortedKeys, .prettyPrinted])
+else { fail("Manifest ဆောက်လို့မရဘူး / Could not build manifest") }
+
+let dir = dmgURL.deletingLastPathComponent()
+let manifestURL = dir.appendingPathComponent("update-manifest.json")
+let signatureURL = dir.appendingPathComponent("update-manifest.json.sig")
+do {
+    try manifestData.write(to: manifestURL, options: .atomic)
+} catch {
+    fail("Manifest ရေးလို့မရဘူး / Cannot write manifest: \(error)")
+}
+
+// --- Sign exact manifest bytes; verify against public half ------------
+guard let signature = try? privateKey.signature(for: manifestData) else {
+    fail("Sign လုပ်လို့မရဘူး / Signing failed")
+}
+guard privateKey.publicKey.isValidSignature(signature, for: manifestData)
+else {
+    fail("Self-verify fail — signature ကို ပြန်စစ်တာ မအောင်ဘူး။")
+}
+let signatureText = signature.base64EncodedString() + "\n"
+do {
+    try signatureText.write(to: signatureURL, atomically: true,
+                            encoding: .utf8)
+} catch {
+    fail("Signature ရေးလို့မရဘူး / Cannot write signature: \(error)")
+}
+
+print("Signed manifest ပြီးပြီ / Signed manifest ready:")
+print("  \(manifestURL.path)")
+print("  \(signatureURL.path)")
+print("  DMG sha256: \(sha256)")
+print("  DMG size:   \(size) bytes")
