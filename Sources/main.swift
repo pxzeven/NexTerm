@@ -806,7 +806,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appMenu = NSMenu()
         appMenu.addItem(item("About NexTerm",
-                             #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""))
+                             #selector(menuAbout), ""))
         appMenu.addItem(item("Check for Updates…", #selector(menuCheckUpdates), ""))
         appMenu.addItem(.separator())
         appMenu.addItem(item("Settings…", #selector(menuSettings), ","))
@@ -920,6 +920,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func menuFind() { current?.activePane?.showFind(nil) }
     @objc func menuFindNext() { current?.activePane?.findNext(nil) }
     @objc func menuFindPrevious() { current?.activePane?.findPrevious(nil) }
+    /// Standard native About panel. The copyright line comes
+    /// from NSHumanReadableCopyright in Info.plist (set in
+    /// build-app.sh); the credits carry a clickable link to
+    /// the project repository.
+    @objc func menuAbout() {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let base: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: paragraph,
+        ]
+        let credits = NSMutableAttributedString(
+            string: "A native macOS terminal with correct Burmese rendering.\n\n",
+            attributes: base)
+        let linkText = "github.com/pxzeven/NexTerm"
+        var linkAttrs = base
+        linkAttrs[.link] = URL(string: "https://github.com/pxzeven/NexTerm")
+        linkAttrs[.foregroundColor] = NSColor.linkColor
+        linkAttrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        credits.append(NSAttributedString(string: linkText,
+                                          attributes: linkAttrs))
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationName: "NexTerm",
+            .applicationVersion: nexTermVersion,
+            .credits: credits,
+        ])
+    }
     @objc func menuSettings() { settingsPanel.show() }
     @objc func menuCheckUpdates() { UpdateChecker.check(manual: true) }
     @objc func menuFocusLeft() { current?.focusPane(direction: .left) }
