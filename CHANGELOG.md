@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Automated releases: pushing a `v*` tag runs the release
+  workflow, which tests, builds the DMG, signs the update
+  manifest with the `NEXTERM_RELEASE_KEY` Actions secret, and
+  publishes the GitHub release. Local signed releases via
+  `release.command` remain supported.
+
 ## [1.0.1] - 2026-12-27
 
 Engineering hardening release. No new features and no change to

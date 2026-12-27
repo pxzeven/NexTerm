@@ -6,15 +6,17 @@ import Security
 //
 // Usage: swift Scripts/sign-manifest.swift <dmg-path> <version>
 //
-// Reads the Ed25519 private key from the macOS Keychain (service
-// com.liam.nexterm.release-key, account release-signing; value is the
-// base64-encoded 32-byte raw seed written by make-release-key.command),
+// Reads the Ed25519 private key from the NEXTERM_RELEASE_KEY
+// environment variable when set (GitHub Actions secret; value is the
+// base64-encoded 32-byte raw seed), otherwise from the macOS
+// Keychain (service com.liam.nexterm.release-key, account
+// release-signing; same base64 seed written by
+// make-release-key.command),
 // computes the DMG's SHA-256 + size, writes update-manifest.json
 // (schema v1, including the signing key's `key_id` fingerprint)
 // next to the DMG, signs the exact manifest bytes, and
 // writes update-manifest.json.sig (base64 signature text).
-// The private key is never printed and never leaves the Keychain
-// except into this process's memory.
+// The private key is never printed.
 
 let service = "com.liam.nexterm.release-key"
 let account = "release-signing"
@@ -36,26 +38,39 @@ guard filename == "NexTerm-MacOS.dmg" else {
     fail("DMG filename must be NexTerm-MacOS.dmg (got \(filename))")
 }
 
-// --- Read private key from Keychain (never printed) -------------------
-let query: [String: Any] = [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: service,
-    kSecAttrAccount as String: account,
-    kSecReturnData as String: true,
-    kSecMatchLimit as String: kSecMatchLimitOne,
-]
-var item: CFTypeRef?
-let status = SecItemCopyMatching(query as CFDictionary, &item)
-guard status == errSecSuccess, let keyData = item as? Data,
-      let keyBase64 = String(data: keyData, encoding: .utf8),
-      let seed = Data(base64Encoded:
-        keyBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
-      seed.count == 32,
-      let privateKey = try? Curve25519.Signing.PrivateKey(
-        rawRepresentation: seed) else {
-    fail("Release signing key not found in "
-        + "Keychain. Run make-release-key.command first "
-        + "(double-click it), then re-run release.command.")
+// --- Read private key: env (CI) or Keychain (local), never printed ---
+func privateKey(fromBase64 base64: String) -> Curve25519.Signing.PrivateKey? {
+    guard let seed = Data(base64Encoded:
+            base64.trimmingCharacters(in: .whitespacesAndNewlines)),
+          seed.count == 32 else { return nil }
+    return try? Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+}
+let privateKey: Curve25519.Signing.PrivateKey
+if let envKey = ProcessInfo.processInfo.environment["NEXTERM_RELEASE_KEY"],
+   !envKey.isEmpty {
+    guard let key = privateKey(fromBase64: envKey) else {
+        fail("NEXTERM_RELEASE_KEY is set but is not a valid "
+            + "base64-encoded 32-byte Ed25519 seed.")
+    }
+    privateKey = key
+} else {
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrAccount as String: account,
+        kSecReturnData as String: true,
+        kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    guard status == errSecSuccess, let keyData = item as? Data,
+          let keyBase64 = String(data: keyData, encoding: .utf8),
+          let key = privateKey(fromBase64: keyBase64) else {
+        fail("Release signing key not found in "
+            + "Keychain. Run make-release-key.command first "
+            + "(double-click it), then re-run release.command.")
+    }
+    privateKey = key
 }
 
 // --- Hash the DMG (streaming) -----------------------------------------

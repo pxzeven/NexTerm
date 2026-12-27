@@ -176,8 +176,10 @@ are stored in the standard macOS preferences system.
 NexTerm menu > Check for Updates checks this project's GitHub
 Releases. Each release ships three files: the DMG,
 `update-manifest.json`, and `update-manifest.json.sig` — an
-Ed25519 signature over the manifest, made with a release key that
-lives only in the maintainer's Mac Keychain.
+Ed25519 signature over the manifest, made with the maintainer's
+release key (kept in the maintainer's Mac Keychain and in an
+encrypted GitHub Actions secret used only by the release
+workflow).
 
 Before opening anything, the app verifies the manifest signature
 against the trusted public keys embedded in the app (the
@@ -255,10 +257,26 @@ releases.
 | `Sources/UpdateChecker.swift` | Signed GitHub Releases update check |
 | `Sources/UpdateVerification.swift` | Ed25519 manifest and SHA-256 verification |
 | `Sources/pty.c` / `pty.h` | PTY spawn and window size |
-| `Scripts/sign-manifest.swift` | Release manifest signer (Keychain key) |
+| `Scripts/sign-manifest.swift` | Release manifest signer (Keychain or CI secret key) |
 | `Tests/` | Standalone regression suites (`./Tests/run-tests.sh`) |
 | `Documentation/` | Engineering baseline and updater design |
 | `CHANGELOG.md` | Release history (Keep a Changelog format) |
+
+## Releasing (maintainer)
+
+Releases are automated. Bump `nexTermVersion` in
+`Sources/main.swift`, update `CHANGELOG.md`, push to `main`,
+then push a matching tag (for example `v1.0.1`). The release
+workflow (`.github/workflows/release.yml`) runs the test
+suites, verifies the tag matches the version in code, builds
+the Universal Binary DMG, signs the update manifest with the
+`NEXTERM_RELEASE_KEY` Actions secret, and publishes the GitHub
+release with the DMG, manifest, and signature. The workflow
+can also be started manually from the Actions tab.
+
+A local release is still possible: double-click
+`release.command`, which builds and signs with the key in the
+Mac Keychain, then upload the three files manually.
 
 ## License
 
