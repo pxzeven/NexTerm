@@ -60,7 +60,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2026 Liam. All rights reserved.</string>
+    <string>Copyright © 2026 pxzeven. All rights reserved.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <!-- Register shell scripts (.command/.sh/.zsh/.bash) so they can

@@ -247,7 +247,7 @@ Run the update-verification tests with `./Tests/run-tests.sh`.
 
 ## License
 
-Copyright © 2026 Liam. All rights reserved.
+Copyright © 2026 pxzeven. All rights reserved.
 
 NexTerm is an independent implementation in native Swift and
 AppKit, with Burmese shaping via CoreText. No third-party code.
