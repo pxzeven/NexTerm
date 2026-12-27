@@ -24,25 +24,141 @@ func relativeTime(_ epoch: Double) -> String {
     return fmt.string(from: Date(timeIntervalSince1970: epoch))
 }
 
-func shellQuoted(_ path: String) -> String {
-    "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-}
-
 // MARK: - Scanning
 
 enum AgentHistory {
-    static func scan() -> [AgentSession] {
+    /// Bounds for the history scan. History files are append-only
+    /// and grow for months, so only the tail of each JSONL file is
+    /// read (newest entries live at the end; a session whose only
+    /// record is older than the window drops off, as it already
+    /// would past the 120-session cap). Lines past the line cap
+    /// are skipped, and Pi directory enumeration stops after the
+    /// entry cap even if few sessions were found.
+    static let tailByteLimit = 8 * 1024 * 1024   // per JSONL file
+    static let maxLineBytes = 256 * 1024          // longer lines skipped
+    static let piEnumerationLimit = 2000          // entries visited
+    static let piSessionLimit = 40
+    static let sessionLimit = 120
+
+    /// Scan all providers. Pure file IO, no UI: safe (and meant)
+    /// to run off the main thread; SidebarController does that.
+    /// `home` is injectable for synthetic-fixture tests.
+    static func scan(home: String = NSHomeDirectory()) -> [AgentSession] {
         var out: [AgentSession] = []
-        out.append(contentsOf: scanCodex())
-        out.append(contentsOf: scanClaude())
-        out.append(contentsOf: scanPi())
+        out.append(contentsOf: scanCodex(home: home))
+        out.append(contentsOf: scanClaude(home: home))
+        out.append(contentsOf: scanPi(
+            base: home + "/.pi/agent/sessions",
+            enumerationLimit: piEnumerationLimit,
+            sessionLimit: piSessionLimit))
         out.sort { $0.epoch > $1.epoch }
-        return Array(out.prefix(120))
+        return Array(out.prefix(sessionLimit))
     }
 
-    private static func lines(of path: String) -> [String] {
-        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
-        return text.split(separator: "\n").map(String.init)
+    /// Stream the lines of a JSONL file from its last
+    /// `tailByteLimit` bytes, in file order, without ever holding
+    /// the whole file (or a whole oversized line) in memory.
+    /// Chunked FileHandle reads with incremental splitting:
+    /// - a partial first line (the tail window cut mid-line) is
+    ///   discarded;
+    /// - a line longer than `maxLineBytes` is skipped, resyncing
+    ///   at its newline;
+    /// - a final line without a trailing newline is delivered;
+    /// - empty lines and lines that are not valid UTF-8 are
+    ///   skipped (previously one bad byte voided the whole file).
+    /// Internal (not private) so tests can drive it with small
+    /// limits; production callers use the defaults.
+    static func forEachTailLine(
+        of path: String,
+        tailByteLimit: Int = AgentHistory.tailByteLimit,
+        maxLineBytes: Int = AgentHistory.maxLineBytes,
+        _ body: (String) -> Void
+    ) {
+        let tailByteLimit = max(0, tailByteLimit)
+        let maxLineBytes = max(0, maxLineBytes)
+        guard let handle = FileHandle(forReadingAtPath: path) else { return }
+        defer { try? handle.close() }
+        let size: UInt64
+        do {
+            size = try handle.seekToEnd()
+        } catch {
+            return
+        }
+        var discardPartialFirstLine = false
+        if size > UInt64(tailByteLimit) {
+            do {
+                try handle.seek(toOffset: size - UInt64(tailByteLimit))
+            } catch {
+                return
+            }
+            discardPartialFirstLine = true
+        } else {
+            do {
+                try handle.seek(toOffset: 0)
+            } catch {
+                return
+            }
+        }
+
+        var pending = Data()       // bytes of the current line so far
+        var skippingLine = false   // current line exceeded the cap
+
+        func emit(_ lineData: Data) {
+            if lineData.isEmpty { return }
+            guard let line = String(data: lineData, encoding: .utf8) else { return }
+            body(line)
+        }
+
+        while true {
+            let chunk: Data
+            do {
+                guard let data = try handle.read(upToCount: 64 * 1024),
+                      !data.isEmpty else { break }
+                chunk = data
+            } catch {
+                break
+            }
+            var rest = chunk[...]
+            while let newline = rest.firstIndex(of: 0x0A) {
+                let segment = rest[..<newline]
+                rest = rest[(newline + 1)...]
+                if discardPartialFirstLine {
+                    discardPartialFirstLine = false
+                    pending.removeAll()
+                    skippingLine = false
+                    continue
+                }
+                if skippingLine {
+                    skippingLine = false
+                    pending.removeAll()
+                    continue
+                }
+                if pending.count + segment.count > maxLineBytes {
+                    pending.removeAll()
+                    continue // oversized line: skip it
+                }
+                pending.append(segment)
+                emit(pending)
+                pending.removeAll()
+            }
+            if !rest.isEmpty {
+                if discardPartialFirstLine {
+                    // Still inside the partial first line; drop
+                    // bytes until its newline shows up above.
+                } else if skippingLine {
+                    // Still inside an oversized line; drop bytes.
+                } else if pending.count + rest.count > maxLineBytes {
+                    skippingLine = true
+                    pending.removeAll()
+                } else {
+                    pending.append(rest)
+                }
+            }
+        }
+        // Final line without a trailing newline.
+        if !discardPartialFirstLine && !skippingLine {
+            emit(pending)
+        }
     }
 
     private static func json(_ line: String) -> [String: Any]? {
@@ -71,13 +187,12 @@ enum AgentHistory {
         id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
     }
 
-    private static func scanCodex() -> [AgentSession] {
-        let home = NSHomeDirectory()
+    private static func scanCodex(home: String) -> [AgentSession] {
         var byId: [String: AgentSession] = [:]
-        for line in lines(of: home + "/.codex/session_index.jsonl") {
-            guard let d = json(line) else { continue }
+        forEachTailLine(of: home + "/.codex/session_index.jsonl") { line in
+            guard let d = json(line) else { return }
             let id = safeId((d["id"] as? String) ?? (d["session_id"] as? String) ?? "")
-            guard !id.isEmpty else { continue }
+            guard !id.isEmpty else { return }
             let title = (d["thread_name"] as? String) ?? (d["title"] as? String)
                 ?? (d["name"] as? String) ?? "Codex session"
             let folder = (d["cwd"] as? String) ?? (d["folder"] as? String) ?? ""
@@ -90,17 +205,16 @@ enum AgentHistory {
         return Array(byId.values)
     }
 
-    private static func scanClaude() -> [AgentSession] {
-        let home = NSHomeDirectory()
+    private static func scanClaude(home: String) -> [AgentSession] {
         var byId: [String: AgentSession] = [:]
-        for line in lines(of: home + "/.claude/history.jsonl") {
-            guard let d = json(line) else { continue }
+        forEachTailLine(of: home + "/.claude/history.jsonl") { line in
+            guard let d = json(line) else { return }
             let id = safeId((d["sessionId"] as? String) ?? (d["session_id"] as? String) ?? "")
-            guard !id.isEmpty else { continue }
+            guard !id.isEmpty else { return }
             let title = (d["display"] as? String) ?? "Claude Code session"
             let folder = (d["project"] as? String) ?? (d["cwd"] as? String) ?? ""
             let ep = epoch(from: d["timestamp"])
-            if let existing = byId[id], existing.epoch > ep { continue }
+            if let existing = byId[id], existing.epoch > ep { return }
             var cmd = folder.isEmpty ? "" : "cd \(shellQuoted(folder)) && "
             cmd += "claude --resume \(id)"
             byId[id] = AgentSession(provider: "Claude Code", id: id,
@@ -113,12 +227,17 @@ enum AgentHistory {
     // Pi keeps one .jsonl per session under ~/.pi/agent/sessions/<project>/.
     // The resume flag is a best-effort guess; the row is labelled Pi so a
     // wrong guess is obvious and harmless (the command just fails in-shell).
-    private static func scanPi() -> [AgentSession] {
-        let base = NSHomeDirectory() + "/.pi/agent/sessions"
+    // Internal with injectable limits for tests; production values are
+    // piEnumerationLimit / piSessionLimit above.
+    static func scanPi(base: String, enumerationLimit: Int,
+                       sessionLimit: Int) -> [AgentSession] {
         let fm = FileManager.default
         guard let walker = fm.enumerator(atPath: base) else { return [] }
         var out: [AgentSession] = []
+        var visited = 0
         for case let rel as String in walker {
+            visited += 1
+            if visited > enumerationLimit { break }
             guard rel.hasSuffix(".jsonl") else { continue }
             let full = base + "/" + rel
             let attrs = try? fm.attributesOfItem(atPath: full)
@@ -128,7 +247,7 @@ enum AgentHistory {
             out.append(AgentSession(
                 provider: "Pi", id: full, title: name, folder: folder, epoch: modified,
                 resumeCommand: "pi --session \(shellQuoted(full))"))
-            if out.count >= 40 { break }
+            if out.count >= sessionLimit { break }
         }
         return out
     }
@@ -247,9 +366,69 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
     @objc private func refreshClicked() { refresh() }
 
+    // Async scan state. All three are touched on the main thread
+    // only: refresh() is called from UI actions, and scan results
+    // are delivered back on main. Overlapping refreshes coalesce
+    // into at most one extra scan, and the generation counter
+    // drops a result that a newer refresh has superseded.
+    private let scanQueue = DispatchQueue(
+        label: "nexterm.sidebar.scan", qos: .userInitiated)
+    private var scanInFlight = false
+    private var scanPending = false
+    private var scanGeneration = 0
+
+    /// Rescan agent history off the main thread. Existing rows
+    /// stay on screen until results land; selection is preserved
+    /// by provider+id where the session still exists. Rapid
+    /// repeated refresh (button mashing, R key) never stacks
+    /// scans: it queues a single follow-up scan instead.
     func refresh() {
-        sessions = AgentHistory.scan()
-        rebuildRows()
+        if scanInFlight {
+            scanPending = true
+            return
+        }
+        scanInFlight = true
+        scanGeneration += 1
+        let generation = scanGeneration
+        if sessions.isEmpty {
+            statusLabel.stringValue = "Loading sessions..."
+        }
+        scanQueue.async { [weak self] in
+            let found = AgentHistory.scan()
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.scanInFlight = false
+                if generation == self.scanGeneration {
+                    let selected = self.selectedSession()
+                    self.sessions = found
+                    self.rebuildRows()
+                    self.restoreSelection(selected)
+                }
+                if self.scanPending {
+                    self.scanPending = false
+                    self.refresh()
+                }
+            }
+        }
+    }
+
+    private func selectedSession() -> AgentSession? {
+        let row = table.selectedRow
+        guard rows.indices.contains(row),
+              case .session(let s) = rows[row] else { return nil }
+        return s
+    }
+
+    private func restoreSelection(_ selected: AgentSession?) {
+        guard let selected = selected else { return }
+        for (index, row) in rows.enumerated() {
+            if case .session(let s) = row,
+               s.provider == selected.provider, s.id == selected.id {
+                table.selectRowIndexes(IndexSet(integer: index),
+                                       byExtendingSelection: false)
+                return
+            }
+        }
     }
 
     private func rebuildRows() {

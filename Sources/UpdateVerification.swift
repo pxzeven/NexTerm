@@ -24,6 +24,12 @@ struct UpdateManifest: Codable, Equatable {
     let product: String
     let version: String
     let minimumMacOS: String
+    /// Optional fingerprint of the signing key (see
+    /// `UpdateVerification.keyID(forPublicKey:)`). Absent in
+    /// manifests published before key-rotation readiness; when
+    /// present it must name a trusted key and the signature
+    /// must verify under exactly that key.
+    let keyID: String?
     let artifacts: [Artifact]
 
     enum CodingKeys: String, CodingKey {
@@ -31,6 +37,7 @@ struct UpdateManifest: Codable, Equatable {
         case product
         case version
         case minimumMacOS = "minimum_macos"
+        case keyID = "key_id"
         case artifacts
     }
 }
@@ -40,6 +47,10 @@ enum UpdateVerificationError: Error, Equatable {
     case invalidPublicKey
     case invalidSignatureLength
     case signatureMismatch
+    /// The manifest's `key_id` names no trusted key. Rejected
+    /// outright, even if the signature would verify under a
+    /// different trusted key.
+    case unknownKeyID(String)
     case malformedManifest
     case unknownSchemaVersion(Int)
     case wrongProduct(String)
@@ -106,33 +117,134 @@ enum UpdateVerification {
         return data
     }
 
-    /// Verify signature over the exact manifest bytes, then validate
-    /// every field. Throws a typed error on the first failure; on
-    /// success returns the parsed manifest. Nothing is downloaded or
-    /// opened here.
+    /// One trusted signing key: its fingerprint (`key_id` in
+    /// the manifest) plus the raw 32-byte Ed25519 public key.
+    struct TrustedKey: Equatable {
+        let keyID: String
+        let publicKey: Data
+
+        init(publicKey: Data) {
+            self.keyID = UpdateVerification.keyID(forPublicKey: publicKey)
+            self.publicKey = publicKey
+        }
+    }
+
+    /// Ordered list of trusted signing keys, newest last.
+    /// Exactly one entry today — the current release key, which
+    /// is unchanged. A future planned rotation ships a build
+    /// whose list adds the successor key before manifests start
+    /// being signed with it, so existing installs can verify
+    /// the transition in-band (updater-design.md, key
+    /// lifecycle). Never add a key here that is not also
+    /// generated and stored offline by the maintainer.
+    static let trustedPublicKeysBase64: [String] = [
+        embeddedPublicKeyBase64,
+    ]
+
+    static func trustedKeys() throws -> [TrustedKey] {
+        let keys = try trustedPublicKeysBase64.map { base64 -> TrustedKey in
+            guard let data = Data(base64Encoded: base64),
+                  data.count == 32 else {
+                throw UpdateVerificationError.publicKeyNotConfigured
+            }
+            return TrustedKey(publicKey: data)
+        }
+        guard !keys.isEmpty else {
+            throw UpdateVerificationError.publicKeyNotConfigured
+        }
+        return keys
+    }
+
+    /// Short fingerprint identifying a signing key in the
+    /// manifest's `key_id`: lowercase hex of the first 8 bytes
+    /// of SHA-256 over the raw public key (16 hex characters).
+    /// It only selects which trusted key must verify; the
+    /// signature check itself is the security decision.
+    /// Scripts/sign-manifest.swift computes the identical
+    /// value — keep the two in sync.
+    static func keyID(forPublicKey publicKey: Data) -> String {
+        SHA256.hash(data: publicKey).prefix(8)
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Verify signature over the exact manifest bytes against a
+    /// single trusted key, then validate every field.
     static func verifyManifest(data: Data,
                                signature: Data,
                                publicKey: Data,
                                currentVersion: String,
                                systemVersion: String) throws -> UpdateManifest {
+        try verifyManifest(data: data, signature: signature,
+                           trustedKeys: [TrustedKey(publicKey: publicKey)],
+                           currentVersion: currentVersion,
+                           systemVersion: systemVersion)
+    }
+
+    /// Verify signature over the exact manifest bytes, then validate
+    /// every field. Throws a typed error on the first failure; on
+    /// success returns the parsed manifest. Nothing is downloaded or
+    /// opened here.
+    ///
+    /// Key selection: a manifest carrying `key_id` must name a
+    /// trusted key, and the signature must verify under exactly
+    /// that key — an unknown `key_id` rejects outright, and a
+    /// signature from any other key (trusted or not) is a
+    /// mismatch. A manifest without `key_id` (published before
+    /// rotation readiness) verifies against the trusted list,
+    /// which holds exactly one key today.
+    static func verifyManifest(data: Data,
+                               signature: Data,
+                               trustedKeys: [TrustedKey],
+                               currentVersion: String,
+                               systemVersion: String) throws -> UpdateManifest {
         guard data.count <= maxManifestBytes else {
             throw UpdateVerificationError.malformedManifest
         }
-        guard publicKey.count == 32,
-              let key = try? Curve25519.Signing.PublicKey(
-                rawRepresentation: publicKey) else {
-            throw UpdateVerificationError.invalidPublicKey
+        guard !trustedKeys.isEmpty else {
+            throw UpdateVerificationError.publicKeyNotConfigured
+        }
+        // Every trusted key must be well-formed, and its stated
+        // fingerprint must match the key bytes, so a `key_id`
+        // can never select a key other than the one it names.
+        var keysByID: [String: Curve25519.Signing.PublicKey] = [:]
+        for trusted in trustedKeys {
+            guard trusted.publicKey.count == 32,
+                  trusted.keyID == keyID(forPublicKey: trusted.publicKey),
+                  let key = try? Curve25519.Signing.PublicKey(
+                    rawRepresentation: trusted.publicKey) else {
+                throw UpdateVerificationError.invalidPublicKey
+            }
+            keysByID[trusted.keyID] = key
         }
         guard signature.count == 64 else {
             throw UpdateVerificationError.invalidSignatureLength
         }
-        guard key.isValidSignature(signature, for: data) else {
-            throw UpdateVerificationError.signatureMismatch
+        // The manifest is parsed before its signature is checked
+        // only to read `key_id` for key selection; no field is
+        // trusted or acted on until the signature verifies over
+        // the exact bytes below.
+        let parsed = try? JSONDecoder().decode(UpdateManifest.self,
+                                               from: data)
+        if let keyID = parsed?.keyID {
+            guard let key = keysByID[keyID] else {
+                throw UpdateVerificationError.unknownKeyID(keyID)
+            }
+            guard key.isValidSignature(signature, for: data) else {
+                throw UpdateVerificationError.signatureMismatch
+            }
+        } else {
+            // No key_id (or unparseable bytes): any trusted key
+            // may verify. If none does, it is a signature
+            // mismatch — including for tampered bytes that no
+            // longer parse. Signed-but-malformed bytes fall
+            // through to the malformed-manifest error below.
+            guard keysByID.values.contains(where: {
+                $0.isValidSignature(signature, for: data)
+            }) else {
+                throw UpdateVerificationError.signatureMismatch
+            }
         }
-        let manifest: UpdateManifest
-        do {
-            manifest = try JSONDecoder().decode(UpdateManifest.self, from: data)
-        } catch {
+        guard let manifest = parsed else {
             throw UpdateVerificationError.malformedManifest
         }
         try validate(manifest, currentVersion: currentVersion,

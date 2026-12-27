@@ -16,6 +16,7 @@
 [Download](https://github.com/pxzeven/NexTerm/releases) ·
 [Keyboard shortcuts](#keyboard-shortcuts) ·
 [Build from source](#build-from-source) ·
+[Changelog](CHANGELOG.md) ·
 [Privacy](#privacy)
 
 </div>
@@ -58,7 +59,9 @@ giving up privacy.
   bottom edge and the view scrolls with you, so long output can
   be selected in one drag.
 - **Script files.** `.command`, `.sh`, `.zsh` and `.bash` files
-  can open and run in NexTerm tabs.
+  can open and run in NexTerm tabs. A script without the
+  execute bit runs under the shell its shebang or extension
+  names, so a `.bash` script gets bash, not zsh.
 
 ## Download and install
 
@@ -177,7 +180,9 @@ Ed25519 signature over the manifest, made with a release key that
 lives only in the maintainer's Mac Keychain.
 
 Before opening anything, the app verifies the manifest signature
-against the public key embedded in the app, checks the version,
+against the trusted public keys embedded in the app (the
+manifest names its signing key with a `key_id` fingerprint),
+checks the version,
 product and download URL, then downloads the DMG and verifies its
 size and SHA-256 checksum against the signed manifest. If any
 check fails, the update is refused and the installed app is left
@@ -217,7 +222,13 @@ fails, the build fails and no partial app is installed. Local
 builds are ad-hoc signed development builds — not notarized, no
 Developer ID.
 
-Run the update-verification tests with `./Tests/run-tests.sh`.
+Run the regression tests with `./Tests/run-tests.sh` — suites
+cover update verification, the terminal parser, Burmese
+rendering, the PTY layer, agent history and script interpreter
+selection. The same suites and the Universal Binary build run
+in CI (`.github/workflows/ci.yml`) on every push to `main` and
+every pull request; CI builds are ad-hoc signed artifacts, not
+releases.
 
 ## Known limitations
 
@@ -235,15 +246,19 @@ Run the update-verification tests with `./Tests/run-tests.sh`.
 | Path | What it is |
 |---|---|
 | `Sources/Terminal.swift` | VT engine: parser, grid, OSC 7/8/133, themes |
-| `Sources/TerminalView.swift` | Rendering, Burmese shaping, find, links, IME, input |
+| `Sources/TerminalView.swift` | Rendering, find, links, IME, input |
+| `Sources/MyanmarText.swift` | Burmese phrase grouping and flow layout |
 | `Sources/main.swift` | Windows, native tabs, split panes, menus |
+| `Sources/ScriptInterpreter.swift` | Script-file interpreter selection |
 | `Sources/Sidebar.swift` | Agent history scan and sidebar UI |
 | `Sources/Settings.swift` | Settings store and panel |
 | `Sources/UpdateChecker.swift` | Signed GitHub Releases update check |
 | `Sources/UpdateVerification.swift` | Ed25519 manifest and SHA-256 verification |
 | `Sources/pty.c` / `pty.h` | PTY spawn and window size |
 | `Scripts/sign-manifest.swift` | Release manifest signer (Keychain key) |
+| `Tests/` | Standalone regression suites (`./Tests/run-tests.sh`) |
 | `Documentation/` | Engineering baseline and updater design |
+| `CHANGELOG.md` | Release history (Keep a Changelog format) |
 
 ## License
 
@@ -256,6 +271,6 @@ AppKit, with Burmese shaping via CoreText. No third-party code.
 
 <div align="center">
 
-NexTerm 1.0.0 — a native macOS terminal with correct Burmese rendering
+NexTerm 1.0.1 — a native macOS terminal with correct Burmese rendering
 
 </div>

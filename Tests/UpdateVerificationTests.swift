@@ -47,10 +47,11 @@ struct UpdateVerificationTests {
         sha256: String? = nil,
         size: Int64? = nil,
         architecture: String = "universal",
+        keyID: String? = nil,
         artifactBytes: Data
     ) -> Data {
         let name = filename ?? "NexTerm-MacOS.dmg"
-        let object: [String: Any] = [
+        var object: [String: Any] = [
             "schema_version": schema,
             "product": product,
             "version": version,
@@ -63,6 +64,9 @@ struct UpdateVerificationTests {
                 "architecture": architecture,
             ]],
         ]
+        if let keyID = keyID {
+            object["key_id"] = keyID
+        }
         return try! JSONSerialization.data(withJSONObject: object,
                                            options: [.sortedKeys])
     }
@@ -81,6 +85,17 @@ struct UpdateVerificationTests {
             let sig = try signature ?? signingKey.signature(for: data)
             return try UpdateVerification.verifyManifest(
                 data: data, signature: sig, publicKey: key ?? publicKey,
+                currentVersion: current, systemVersion: system)
+        }
+
+        func verifyTrusted(_ data: Data,
+                           signature: Data,
+                           trustedKeys:
+                               [UpdateVerification.TrustedKey])
+            throws -> UpdateManifest {
+            try UpdateVerification.verifyManifest(
+                data: data, signature: signature,
+                trustedKeys: trustedKeys,
                 currentVersion: current, systemVersion: system)
         }
 
@@ -343,6 +358,120 @@ struct UpdateVerificationTests {
                       == "update-manifest.json.sig")
         } catch {
             check("signature asset setup (\(error))", false)
+        }
+
+        // 18. key_id + trust list (rotation readiness, Phase A):
+        // matching key_id verifies, unknown/mismatched key_id
+        // rejects, no key_id keeps verifying (back-compat), and
+        // a two-key trust list accepts the successor key only
+        // when the manifest names it (or names none).
+        do {
+            let ownID = UpdateVerification.keyID(forPublicKey: publicKey)
+            check("key_id fingerprint is 16 lowercase hex chars",
+                  ownID.count == 16 && ownID.allSatisfy {
+                      ("0"..."9").contains($0) || ("a"..."f").contains($0)
+                  })
+            check("key_id fingerprint is deterministic",
+                  ownID == UpdateVerification.keyID(forPublicKey: publicKey))
+
+            // Matching key_id verifies and is exposed on the manifest.
+            let matched = manifestData(keyID: ownID,
+                                       artifactBytes: artifactBytes)
+            let matchedManifest = try verify(matched)
+            check("matching key_id verifies",
+                  matchedManifest.keyID == ownID)
+
+            // No key_id: back-compat with pre-key_id manifests.
+            let legacy = manifestData(artifactBytes: artifactBytes)
+            check("manifest without key_id still verifies",
+                  try verify(legacy).keyID == nil)
+
+            // Unknown key_id rejects even though the signature is
+            // valid under the trusted key.
+            let unknown = manifestData(keyID: "0000000000000000",
+                                       artifactBytes: artifactBytes)
+            expectError("unknown key_id rejected",
+                        .unknownKeyID("0000000000000000")) {
+                _ = try verify(unknown)
+            }
+            let empty = manifestData(keyID: "",
+                                     artifactBytes: artifactBytes)
+            expectError("empty key_id rejected", .unknownKeyID("")) {
+                _ = try verify(empty)
+            }
+
+            // Foreign key: its own key_id is unknown to the trust
+            // list; naming the trusted key_id does not help,
+            // because the signature must verify under that key.
+            let foreignKey = Curve25519.Signing.PrivateKey()
+            let foreignID = UpdateVerification.keyID(
+                forPublicKey: foreignKey.publicKey.rawRepresentation)
+            check("foreign key_id differs from trusted key_id",
+                  foreignID != ownID)
+            let foreignNamed = manifestData(keyID: foreignID,
+                                            artifactBytes: artifactBytes)
+            expectError("foreign key_id rejected",
+                        .unknownKeyID(foreignID)) {
+                _ = try verify(foreignNamed,
+                               signature: foreignKey.signature(
+                                   for: foreignNamed))
+            }
+            let foreignSigned = manifestData(keyID: ownID,
+                                             artifactBytes: artifactBytes)
+            expectError("foreign signature with trusted key_id rejected",
+                        .signatureMismatch) {
+                _ = try verify(foreignSigned,
+                               signature: foreignKey.signature(
+                                   for: foreignSigned))
+            }
+
+            // Dual-trust list [current, successor]: successor-
+            // signed manifest naming the successor verifies;
+            // naming the current key while signed by the
+            // successor is a mismatch; naming neither verifies
+            // under the list (legacy manifests during overlap).
+            let successorKey = Curve25519.Signing.PrivateKey()
+            let successorID = UpdateVerification.keyID(
+                forPublicKey: successorKey.publicKey.rawRepresentation)
+            let dualTrust = [
+                UpdateVerification.TrustedKey(publicKey: publicKey),
+                UpdateVerification.TrustedKey(
+                    publicKey: successorKey.publicKey.rawRepresentation),
+            ]
+            let successorNamed = manifestData(
+                keyID: successorID, artifactBytes: artifactBytes)
+            check("successor key_id verifies under dual trust",
+                  try verifyTrusted(
+                    successorNamed,
+                    signature: successorKey.signature(for: successorNamed),
+                    trustedKeys: dualTrust).keyID == successorID)
+            let misnamed = manifestData(keyID: ownID,
+                                        artifactBytes: artifactBytes)
+            expectError("key_id/signer mismatch rejected under dual trust",
+                        .signatureMismatch) {
+                _ = try verifyTrusted(
+                    misnamed,
+                    signature: successorKey.signature(for: misnamed),
+                    trustedKeys: dualTrust)
+            }
+            let unnamed = manifestData(artifactBytes: artifactBytes)
+            check("unnamed manifest verifies under dual trust",
+                  try verifyTrusted(
+                    unnamed,
+                    signature: successorKey.signature(for: unnamed),
+                    trustedKeys: dualTrust).version == "1.1.0")
+
+            // Shipped trust list: exactly the current embedded
+            // key, fingerprint consistent with the key bytes.
+            let shipped = try UpdateVerification.trustedKeys()
+            check("shipped trust list holds the single current key",
+                  shipped.count == 1
+                  && shipped[0].publicKey
+                      == (try UpdateVerification.embeddedPublicKey())
+                  && shipped[0].keyID == UpdateVerification.keyID(
+                      forPublicKey: shipped[0].publicKey))
+        } catch {
+            check("key_id setup (\(error))", false)
         }
 
         print("\n\(passed) passed, \(failed) failed")

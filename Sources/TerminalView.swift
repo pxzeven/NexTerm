@@ -500,11 +500,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
     }
 
     private func resolved(_ cell: Cell) -> (fg: RGB, bg: RGB) {
-        var fg = cell.fg ?? terminal.theme.fg
-        var bg = cell.bg ?? terminal.theme.bg
-        if cell.dim { fg = fg.dimmed() }
-        if cell.inverse { swap(&fg, &bg) }
-        return (fg, bg)
+        MyanmarText.resolved(cell, theme: terminal.theme)
     }
 
     private func isSelected(line: Int, col: Int) -> Bool {
@@ -573,92 +569,49 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         }
     }
 
-    private func cellIsMyanmar(_ cell: Cell) -> Bool {
-        guard !cell.spacer, let first = cell.text.unicodeScalars.first else { return false }
-        return isMyanmar(first)
-    }
+    // Phrase grouping and flow arithmetic live in MyanmarText
+    // (Sources/MyanmarText.swift) so they are unit-testable; these
+    // wrappers bind them to this pane's theme, cell width, fonts,
+    // and width cache. No behavior change from the inline versions.
 
-    private func sameStyle(_ a: Cell, _ b: Cell) -> Bool {
-        resolved(a).fg == resolved(b).fg && a.bold == b.bold && a.italic == b.italic
-            && a.underline == b.underline
+    private func cellIsMyanmar(_ cell: Cell) -> Bool {
+        MyanmarText.cellIsMyanmar(cell)
     }
 
     /// End column (exclusive) of the Burmese phrase starting at `start`.
-    /// Same-style Burmese cells join; a single space between two Burmese
-    /// words joins too, so a sentence flows as one piece.
     private func phraseEnd(_ line: [Cell], from start: Int) -> Int {
-        let styleCell = line[start]
-        var col = start + 1
-        while col < line.count {
-            if cellIsMyanmar(line[col]) && sameStyle(line[col], styleCell) {
-                col += 1
-            } else if col + 1 < line.count && line[col].text == " "
-                        && cellIsMyanmar(line[col + 1])
-                        && sameStyle(line[col + 1], styleCell) {
-                col += 2 // single space joins the phrase
-            } else { break }
-        }
-        return col
+        MyanmarText.phraseEnd(line, from: start, theme: terminal.theme)
     }
 
     private func phraseText(_ line: [Cell], _ start: Int, _ end: Int) -> String {
-        var text = ""
-        for c in start..<end { text += line[c].text }
-        return text
+        MyanmarText.phraseText(line, start, end)
     }
 
     /// Natural CoreText width of a Burmese phrase, cached by text+bold.
     private func measureMyanmar(_ text: String, bold: Bool) -> CGFloat {
         let key = "\(bold ? 1 : 0)|\(text)"
         if let cached = phraseWidthCache[key] { return cached }
-        let font = bold ? myanmarBold : myanmarFont
-        let attrs: [CFString: Any] = [kCTFontAttributeName: font]
-        var width: CGFloat = 0
-        if let attrString = CFAttributedStringCreate(
-            nil, text as CFString, attrs as CFDictionary) {
-            let ctLine = CTLineCreateWithAttributedString(attrString)
-            width = CTLineGetTypographicBounds(ctLine, nil, nil, nil)
-        }
+        let width = MyanmarText.naturalWidth(
+            text, font: bold ? myanmarBold : myanmarFont)
         if phraseWidthCache.count > 2000 { phraseWidthCache.removeAll() }
         phraseWidthCache[key] = width
         return width
     }
 
-    /// Width a phrase is actually drawn at: always its natural width.
-    /// No cap — capping made the whole phrase shrink once it grew long
-    /// enough (or contained a wide syllable), which also threw the
-    /// cursor off. Flow layout shifts following text instead.
+    /// Width a phrase is actually drawn at: always its natural width,
+    /// no cap (see MyanmarText.drawnWidth).
     private func drawnPhraseWidth(_ text: String, cell: Cell, columns: Int) -> CGFloat {
-        let natural = measureMyanmar(text, bold: cell.bold)
-        if natural <= 0 { return CGFloat(columns) * cellW }
-        return natural
+        MyanmarText.drawnWidth(natural: measureMyanmar(text, bold: cell.bold),
+                               columns: columns, cellW: cellW)
     }
 
     /// Extra x shift at column `col` caused by Burmese phrases before it
     /// being drawn at natural width instead of columns*cellW.
     private func flowDelta(_ line: [Cell], upTo col: Int) -> CGFloat {
-        var delta: CGFloat = 0
-        var i = 0
-        while i < col && i < line.count {
-            if cellIsMyanmar(line[i]) {
-                let end = phraseEnd(line, from: i)
-                let text = phraseText(line, i, end)
-                let drawn = drawnPhraseWidth(text, cell: line[i], columns: end - i)
-                if end <= col {
-                    delta += drawn - CGFloat(end - i) * cellW
-                } else {
-                    // Cursor inside the phrase: measure the exact prefix
-                    // text so the cursor sits right after its syllable.
-                    let prefix = phraseText(line, i, col)
-                    let prefixWidth = measureMyanmar(prefix, bold: line[i].bold)
-                    delta += prefixWidth - CGFloat(col - i) * cellW
-                }
-                i = end
-            } else {
-                i += 1
-            }
+        MyanmarText.flowDelta(line, upTo: col, theme: terminal.theme,
+                              cellW: cellW) { text, bold in
+            measureMyanmar(text, bold: bold)
         }
-        return delta
     }
 
     private func drawRowText(_ line: [Cell], top: CGFloat, ctx: CGContext) {

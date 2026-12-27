@@ -3,7 +3,7 @@ import Cocoa
 // NexTerm — a small native macOS terminal with proper Burmese shaping,
 // split panes, tabs, settings, and a local agent-session history sidebar.
 
-let nexTermVersion = "1.0.0"
+let nexTermVersion = "1.0.1"
 
 final class NexWindow: NSWindow {
     var onTabKey: ((Int) -> Void)?       // Cmd+1..9
@@ -761,27 +761,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var host = current
         for path in paths {
             let dir = (path as NSString).deletingLastPathComponent
-            let command = Self.scriptCommand(for: path)
+            let command = ScriptInterpreter.command(for: path)
             if let host = host {
                 _ = newTab(from: host, command: command, cwd: dir)
             } else {
                 host = newWindow(cwd: dir, command: command)
             }
         }
-    }
-
-    /// `cd '<dir>' && '<script>'` for an executable script (its
-    /// shebang decides the interpreter, like Terminal.app), or
-    /// `cd '<dir>' && /bin/zsh '<script>'` when the file has no
-    /// execute bit. Every path is single-quote shell-escaped
-    /// (shellQuoted, Sidebar.swift), so spaces/quotes/$() in a
-    /// file name can't break out into extra commands.
-    private static func scriptCommand(for path: String) -> String {
-        let dir = (path as NSString).deletingLastPathComponent
-        let run = FileManager.default.isExecutableFile(atPath: path)
-            ? shellQuoted(path)
-            : "/bin/zsh " + shellQuoted(path)
-        return "cd \(shellQuoted(dir)) && \(run)"
     }
 
     // MARK: Menus
@@ -1055,35 +1041,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var whatsNewText: String {
         """
-        NexTerm \(nexTermVersion) — first public release
+        NexTerm \(nexTermVersion) — engineering hardening
 
         A native macOS terminal built for Burmese developers
-        and AI coding agents.
+        and AI coding agents. This release changes no features;
+        it makes the existing ones harder to break.
 
-        - Burmese done right: Myanmar text shapes as one
-          connected phrase at its natural width — kinzi,
-          medials and tone marks in place, cursor right after
-          the text, typing and search included.
-        - Native macOS feel: real window tabs with the "+"
-          button, split panes (Cmd+D / Cmd+Shift+D), Apple
-          Terminal metrics and look, 80x24 by default.
-        - Themes: System / Dark / Light, six premium themes
-          (Tokyo Night, Catppuccin Mocha, Dracula, Nord,
-          Rose Pine, Gruvbox Dark) and the Matrix hacker
-          theme — Settings with Cmd+,.
-        - Agent sidebar (Cmd+B): resume local Codex, Claude
-          Code and Pi sessions from one place. History stays
-          on your Mac.
-        - Find in scrollback (Cmd+F), Cmd+click links and
-          file paths, script files (.command/.sh/.zsh/.bash)
-          open in NexTerm.
-        - Selection autoscroll: drag beyond the top or bottom
-          edge and the view scrolls with you, so long output
-          selects in one drag.
-        - Signed updates: Check for Updates verifies an
-          Ed25519 signature and the DMG checksum before
-          opening anything. Unsigned or tampered releases
-          are refused.
+        - Safer updates: download size limits are now enforced
+          while data is streaming in, not after it arrives, so
+          an oversized or hostile response is cut off early.
+          The signed manifest also names its signing key
+          (key_id), preparing for a future key rotation
+          without changing the current key.
+        - Script files: a non-executable .bash/.sh/.zsh script
+          now runs under its own shell (or the allowlisted
+          shell in its shebang) instead of always using zsh;
+          .command files use your login shell.
+        - Agent sidebar: history scanning moved off the main
+          thread and reads only the bounded tail of each
+          history file, so large histories no longer freeze
+          the sidebar.
+        - Regression tests now cover the terminal parser,
+          Burmese rendering, the PTY layer, agent history,
+          script interpreters and update verification, and
+          run in CI on every change.
+        - Burmese rendering, native tabs and splits, themes,
+          search and signed updates work exactly as in 1.0.0.
         - Universal: Apple Silicon and Intel, macOS 13+.
         """
     }

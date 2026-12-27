@@ -9,7 +9,7 @@ BIN="$APP/Contents/MacOS/NexTerm"
 
 # Version is read from nexTermVersion in Sources/main.swift (single
 # source of truth, same as make-dmg.sh). Build number lives here only.
-BUILD="27"
+BUILD="28"
 VERSION="$(grep -o 'let nexTermVersion = "[^"]*"' Sources/main.swift | cut -d'"' -f2)"
 case "$VERSION" in
   [0-9]*.[0-9]*.[0-9]*) ;;
@@ -104,8 +104,10 @@ fi
 
 SOURCES=(
   Sources/Terminal.swift
+  Sources/MyanmarText.swift
   Sources/Settings.swift
   Sources/Sidebar.swift
+  Sources/ScriptInterpreter.swift
   Sources/TerminalView.swift
   Sources/UpdateChecker.swift
   Sources/UpdateVerification.swift

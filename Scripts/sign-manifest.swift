@@ -10,7 +10,8 @@ import Security
 // com.liam.nexterm.release-key, account release-signing; value is the
 // base64-encoded 32-byte raw seed written by make-release-key.command),
 // computes the DMG's SHA-256 + size, writes update-manifest.json
-// (schema v1) next to the DMG, signs the exact manifest bytes, and
+// (schema v1, including the signing key's `key_id` fingerprint)
+// next to the DMG, signs the exact manifest bytes, and
 // writes update-manifest.json.sig (base64 signature text).
 // The private key is never printed and never leaves the Keychain
 // except into this process's memory.
@@ -72,11 +73,19 @@ guard size > 0 else { fail("DMG is empty: \(dmgPath)") }
 let sha256 = hasher.finalize().map { String(format: "%02x", $0) }.joined()
 
 // --- Write manifest (exact bytes are what gets signed) ----------------
+// key_id: lowercase hex of the first 8 bytes of SHA-256 over the
+// raw public key. Must stay identical to
+// UpdateVerification.keyID(forPublicKey:) in
+// Sources/UpdateVerification.swift, which selects the trusted
+// key by this fingerprint.
+let keyID = SHA256.hash(data: privateKey.publicKey.rawRepresentation)
+    .prefix(8).map { String(format: "%02x", $0) }.joined()
 let manifest: [String: Any] = [
     "schema_version": 1,
     "product": "NexTerm",
     "version": version,
     "minimum_macos": "13.0",
+    "key_id": keyID,
     "artifacts": [[
         "filename": filename,
         "url": "https://github.com/pxzeven/NexTerm/releases/download/"
@@ -120,3 +129,4 @@ print("  \(manifestURL.path)")
 print("  \(signatureURL.path)")
 print("  DMG sha256: \(sha256)")
 print("  DMG size:   \(size) bytes")
+print("  key_id:     \(keyID)")
