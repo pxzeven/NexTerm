@@ -60,7 +60,7 @@ giving up privacy.
 
 ## Download and install
 
-Download `NexTerm-1.0.0.dmg` from
+Download `NexTerm-MacOS.dmg` from
 [GitHub Releases](https://github.com/pxzeven/NexTerm/releases),
 open it, and drag **NexTerm** into **Applications**.
 
