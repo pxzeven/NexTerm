@@ -30,8 +30,6 @@ int nex_spawn_pty(const char *shell, int cols, int rows,
         close(master);
         return -1;
     }
-    nex_set_winsize(master, cols, rows);
-
     // Open the slave in the parent, before fork. If the slave is
     // only opened by the child, input written to the master right
     // after spawn races the child's open(): on macOS that write
@@ -45,6 +43,15 @@ int nex_spawn_pty(const char *shell, int cols, int rows,
         close(master);
         return -1;
     }
+
+    // Set the initial size on the slave, after opening it and
+    // before fork, so the child sees cols x rows from its first
+    // moment. Setting it on the master before the slave is first
+    // opened does not survive on macOS: the first slave open
+    // initializes the tty and the size resets to 0x0, so the
+    // shell starts believing the window has no size until the
+    // first resize.
+    nex_set_winsize(slave, cols, rows);
 
     pid_t pid = fork();
     if (pid < 0) {
