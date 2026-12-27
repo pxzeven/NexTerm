@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token; the workflow uses no secrets at all, so fork
+# pull requests are safe by construction. Release signing stays
+# local on the maintainer's Mac — CI never sees the private key.
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-14
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Run test suites
+        run: ./Tests/run-tests.sh
+
+      # build-app.sh compiles arm64 + x86_64, merges with lipo,
+      # ad-hoc signs, and runs codesign --verify --deep --strict;
+      # any failure fails the build.
+      - name: Build Universal Binary app
+        run: ./build-app.sh
+
+      - name: Assert both architectures are present
+        run: |
+          archs="$(lipo -archs NexTerm.app/Contents/MacOS/NexTerm)"
+          echo "Architectures: $archs"
+          case " $archs " in
+            *" arm64 "*) ;;
+            *) echo "ERROR: arm64 slice missing"; exit 1 ;;
+          esac
+          case " $archs " in
+            *" x86_64 "*) ;;
+            *) echo "ERROR: x86_64 slice missing"; exit 1 ;;
+          esac
+
+      # Belt and braces: build-app.sh already verified the
+      # signature before declaring the build complete.
+      - name: Verify code signature
+        run: codesign --verify --deep --strict --verbose=2 NexTerm.app
+
+      # Ad-hoc signed CI build artifact for testers — not a
+      # release, not notarized, no Developer ID.
+      - name: Package app zip
+        run: ditto -c -k --keepParent NexTerm.app NexTerm-CI.zip
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexTerm-CI
+          path: NexTerm-CI.zip
+          if-no-files-found: error
