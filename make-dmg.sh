@@ -3,7 +3,8 @@
 # symlink) -> UDZO compressed DMG. Called by release.command.
 
 set -e
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR"
 
 VERSION="$(grep -o 'let nexTermVersion = "[^"]*"' Sources/main.swift | cut -d'"' -f2)"
 if [ -z "$VERSION" ]; then
@@ -11,7 +12,7 @@ if [ -z "$VERSION" ]; then
   exit 1
 fi
 
-./build-app.sh
+bash "$SCRIPT_DIR/build-app.sh"
 
 STAGE="$(mktemp -d)/NexTerm"
 mkdir -p "$STAGE"

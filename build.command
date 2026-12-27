@@ -3,11 +3,12 @@
 # Just double-click. First launch may need right-click > Open.
 
 set -e
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR"
 
 APP="NexTerm.app"
 
-./build-app.sh
+bash "$SCRIPT_DIR/build-app.sh"
 
 echo
 echo "Installing into Applications..."
