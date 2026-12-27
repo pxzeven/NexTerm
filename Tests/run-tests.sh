@@ -82,6 +82,7 @@ run_suite script-interpreter \
   Tests/ScriptInterpreterTests.swift
 
 run_suite pty \
+  -parse-as-library \
   -import-objc-header Sources/pty.h \
   Sources/pty.c \
   Tests/PTYTests.swift

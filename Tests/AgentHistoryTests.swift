@@ -81,7 +81,7 @@ struct AgentHistoryTests {
         // id, even if an older line appears after it. Millisecond
         // timestamps are converted to seconds.
         write(home + "/.claude/history.jsonl", """
-        {"sessionId":"claude-1","display":"Newer prompt","project":"/tmp/proj","timestamp":5000000}
+        {"sessionId":"claude-1","display":"Newer prompt","project":"/tmp/proj","timestamp":1700000000000}
         {"sessionId":"claude-1","display":"Older prompt","project":"/tmp/proj","timestamp":4000}
         {"sessionId":"claude-2","display":"","project":"","timestamp":"2026-01-01T00:00:00Z"}
         """)
@@ -105,12 +105,12 @@ struct AgentHistoryTests {
               byId["Codex/codex-1"]?.resumeCommand
                   == "cd '/tmp/proj' && codex resume codex-1")
         check("unsafe id sanitized, folder shell-quoted",
-              byId["Codex/abcm"]?.resumeCommand
-                  == "cd '/tmp/o'\\''clock' && codex resume abcm")
+              byId["Codex/abcrm"]?.resumeCommand
+                  == "cd '/tmp/o'\\''clock' && codex resume abcrm")
         check("claude dedupe keeps highest timestamp",
               byId["Claude Code/claude-1"]?.title == "Newer prompt")
         check("claude millisecond timestamp converted",
-              byId["Claude Code/claude-1"]?.epoch == 5000)
+              byId["Claude Code/claude-1"]?.epoch == 1_700_000_000)
         check("claude empty display falls back to default title",
               byId["Claude Code/claude-2"]?.title == "Claude Code session")
         check("claude ISO8601 timestamp parsed",

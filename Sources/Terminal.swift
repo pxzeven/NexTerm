@@ -250,7 +250,17 @@ final class Terminal {
     static func blankGrid(cols: Int, rows: Int) -> [[Cell]] {
         Array(repeating: Array(repeating: Cell.blank, count: cols), count: rows)
     }
-    private func blankLine() -> [Cell] { Array(repeating: Cell.blank, count: cols) }
+    /// Blank line in the current background colour (bce: erased /
+    /// scrolled-in cells take the rendition's bg, like xterm).
+    private func blankLine() -> [Cell] {
+        Array(repeating: blankCell(), count: cols)
+    }
+
+    private func blankCell() -> Cell {
+        var c = Cell.blank
+        c.bg = attrBg
+        return c
+    }
 
     var allLines: [[Cell]] { usingAlt ? grid : scrollback + grid }
 
@@ -440,7 +450,7 @@ final class Terminal {
                 eraseInLine(from: 0, to: cursorX)
                 for y in 0..<cursorY { grid[y] = blankLine() }
             default:
-                grid = Terminal.blankGrid(cols: cols, rows: rows)
+                grid = (0..<rows).map { _ in blankLine() }
                 if (ps.first ?? 0) == 3 { scrollback.removeAll() }
             }
         case "K":
@@ -707,7 +717,7 @@ final class Terminal {
 
     private func insertChars(_ n: Int) {
         for _ in 0..<min(n, cols - cursorX) {
-            grid[cursorY].insert(Cell.blank, at: cursorX)
+            grid[cursorY].insert(blankCell(), at: cursorX)
             grid[cursorY].removeLast()
         }
     }
@@ -715,16 +725,14 @@ final class Terminal {
     private func deleteChars(_ n: Int) {
         for _ in 0..<min(n, cols - cursorX) {
             grid[cursorY].remove(at: cursorX)
-            grid[cursorY].append(Cell.blank)
+            grid[cursorY].append(blankCell())
         }
     }
 
     private func eraseInLine(from: Int, to: Int) {
         guard from <= to else { return }
         for x in max(0, from)...min(cols - 1, to) {
-            var c = Cell.blank
-            c.bg = attrBg
-            grid[cursorY][x] = c
+            grid[cursorY][x] = blankCell()
         }
     }
 

@@ -464,10 +464,10 @@ struct UpdateVerificationTests {
             // Shipped trust list: exactly the current embedded
             // key, fingerprint consistent with the key bytes.
             let shipped = try UpdateVerification.trustedKeys()
+            let embedded = try UpdateVerification.embeddedPublicKey()
             check("shipped trust list holds the single current key",
                   shipped.count == 1
-                  && shipped[0].publicKey
-                      == (try UpdateVerification.embeddedPublicKey())
+                  && shipped[0].publicKey == embedded
                   && shipped[0].keyID == UpdateVerification.keyID(
                       forPublicKey: shipped[0].publicKey))
         } catch {

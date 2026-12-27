@@ -134,7 +134,7 @@ struct TerminalParserTests {
         check("EL 0 erases to end of line", rowText(e, 0) == "ab")
         feed(e, "\(esc)[2K")
         check("EL 2 erases whole line", rowText(e, 0) == "")
-        feed(e, "abcdef\(esc)[1;4H\(esc)[1K")
+        feed(e, "\(esc)[Habcdef\(esc)[1;4H\(esc)[1K")
         check("EL 1 erases to cursor inclusive",
               e.grid[0][3].text == " " && e.grid[0][4].text == "e")
 

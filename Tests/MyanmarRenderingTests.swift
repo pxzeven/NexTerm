@@ -211,8 +211,8 @@ struct MyanmarRenderingTests {
 
         // A style split measures each piece separately: with a
         // per-call surcharge in the measure, split != joined.
-        let surcharge: (String, Bool) -> CGFloat = {
-            CGFloat($0.unicodeScalars.count) * 10 + 5
+        let surcharge: (String, Bool) -> CGFloat = { text, _ in
+            CGFloat(text.unicodeScalars.count) * 10 + 5
         }
         let joinedCells = [cell(ka), cell(kha)]
         let splitCells = [cell(ka), cell(kha, bold: true)]
@@ -260,8 +260,8 @@ struct MyanmarRenderingTests {
         // No width cap: a long phrase draws at full natural width
         // and shifts following text by the whole difference.
         let long = Array(repeating: cell(ka), count: 40)
-        let wideMeasure: (String, Bool) -> CGFloat = {
-            CGFloat($0.unicodeScalars.count) * 25
+        let wideMeasure: (String, Bool) -> CGFloat = { text, _ in
+            CGFloat(text.unicodeScalars.count) * 25
         }
         check("long phrase drawn at natural width, never shrunk",
               MyanmarText.drawnWidth(natural: 1000, columns: 40,
