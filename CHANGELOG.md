@@ -5,6 +5,23 @@ All notable changes to NexTerm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-28
+
+### Changed
+
+- Agent sidebar redesigned: "Agent Sessions" header with a
+  session count, live search over title/folder/agent, an
+  All / Codex / Claude / Pi filter, and THIS FOLDER / RECENT
+  sections. Rows show a coloured agent badge (Claude orange,
+  Codex green, Pi purple), title, folder path and relative
+  time, with a native selected-row highlight.
+- Sidebar keyboard flow: Up/Down moves between sessions
+  (skipping section headers), Return resumes, Esc closes,
+  / focuses search, R refreshes. Single click selects,
+  double-click resumes. Empty and no-match states are shown
+  in place. History scanning remains asynchronous and
+  bounded, and resume commands are unchanged.
+
 ## [1.0.2] - 2026-12-28
 
 Drag-and-drop paths plus the engineering hardening originally

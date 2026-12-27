@@ -42,9 +42,10 @@ giving up privacy.
   split panes, source-list sidebar, native settings panel, and
   Apple Terminal's metrics and look (80×24 by default). Only the
   terminal grid itself is custom-drawn.
-- **Agent sidebar.** Press Cmd+B to browse and resume local
-  Codex, Claude Code and Pi sessions from one place. History
-  stays on your Mac; nothing is uploaded.
+- **Agent sidebar.** Press Cmd+B to search, filter and resume
+  local Codex, Claude Code and Pi sessions from one place,
+  with this folder's sessions first. History stays on your
+  Mac; nothing is uploaded.
 - **Themes.** System, Dark and Light, six premium themes
   (Tokyo Night, Catppuccin Mocha, Dracula, Nord, Rose Pine,
   Gruvbox Dark) and a Matrix hacker theme.
@@ -100,9 +101,9 @@ notarization, and this README does not claim otherwise.
   windows, Cmd+1–9 to jump to a tab.
 - Split panes: Cmd+D (right), Cmd+Shift+D (down), draggable
   dividers, Cmd+Option+Arrow to move focus.
-- Agent history sidebar (Cmd+B): Codex, Claude Code and Pi
-  sessions grouped by folder or agent, with relative times and
-  one-click resume.
+- Agent history sidebar (Cmd+B): live search, All / Codex /
+  Claude / Pi filter, THIS FOLDER and RECENT sections, agent
+  badges, folder paths and relative times.
 - Search over 5,000 lines of scrollback, with match highlighting.
 - Clickable URLs and file paths (Cmd+click), OSC 8 hyperlinks.
 - Finder drag and drop: dropped files/folders insert their
@@ -152,9 +153,9 @@ Settings (Cmd+,) offers System, Dark and Light, plus:
 | Cmd+= / Cmd+− / Cmd+0 | Font larger / smaller / reset |
 | Shift+PageUp / Shift+PageDown | Scroll back / forward |
 
-In the sidebar: Return resumes a session, R refreshes, F filters
-to the current folder, G toggles grouping, Esc returns to the
-terminal.
+In the sidebar: type to search, Up/Down selects, Return resumes,
+double-click resumes, / focuses search, R refreshes, Esc returns
+to the terminal.
 
 ## Privacy
 
@@ -295,6 +296,6 @@ AppKit, with Burmese shaping via CoreText. No third-party code.
 
 <div align="center">
 
-NexTerm 1.0.2 — a native macOS terminal with correct Burmese rendering
+NexTerm 1.0.3 — a native macOS terminal with correct Burmese rendering
 
 </div>

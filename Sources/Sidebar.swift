@@ -266,6 +266,8 @@ final class SidebarTableView: NSTableView {
         switch event.keyCode {
         case 36, 76: key = "return"
         case 53: key = "escape"
+        case 125: key = "down"
+        case 126: key = "up"
         default: key = (event.charactersIgnoringModifiers ?? "").lowercased()
         }
         if onKey?(key) == true { return }
@@ -273,16 +275,150 @@ final class SidebarTableView: NSTableView {
     }
 }
 
-final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+/// Coloured circle with the agent's initials, as in the
+/// approved sidebar design (Claude orange, Codex green,
+/// Pi purple). Drawn, not an image asset, so it stays crisp
+/// at any scale and needs no bundled files.
+final class AgentBadgeView: NSView {
+    private let initials: String
+    private let fill: NSColor
+
+    init(provider: String) {
+        switch provider {
+        case "Claude Code":
+            initials = "Cl"
+            fill = NSColor(calibratedRed: 0.85, green: 0.47, blue: 0.34, alpha: 1)
+        case "Codex":
+            initials = "C"
+            fill = NSColor(calibratedRed: 0.07, green: 0.65, blue: 0.45, alpha: 1)
+        case "Pi":
+            initials = "Pi"
+            fill = NSColor(calibratedRed: 0.55, green: 0.45, blue: 0.95, alpha: 1)
+        default:
+            initials = String(provider.prefix(1))
+            fill = .systemGray
+        }
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        setAccessibilityLabel(provider)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = bounds.insetBy(dx: 0.5, dy: 0.5)
+        fill.setFill()
+        NSBezierPath(ovalIn: circle).fill()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.boldSystemFont(ofSize: 11),
+            .foregroundColor: NSColor.white,
+        ]
+        let text = initials as NSString
+        let size = text.size(withAttributes: attrs)
+        text.draw(at: NSPoint(x: bounds.midX - size.width / 2,
+                              y: bounds.midY - size.height / 2),
+                  withAttributes: attrs)
+    }
+}
+
+/// One session row: badge, title over folder path, relative
+/// time at the trailing edge. Text colours follow the table's
+/// selection background so the selected row stays readable.
+final class SessionCellView: NSTableCellView {
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let folderLabel = NSTextField(labelWithString: "")
+    private let timeLabel = NSTextField(labelWithString: "")
+
+    init(session: AgentSession) {
+        super.init(frame: .zero)
+        let badge = AgentBadgeView(provider: session.provider)
+        addSubview(badge)
+
+        titleLabel.stringValue = session.title.isEmpty
+            ? "\(session.provider) session" : session.title
+        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.maximumNumberOfLines = 1
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(titleLabel)
+
+        folderLabel.stringValue = Self.displayFolder(session.folder)
+        folderLabel.font = NSFont.systemFont(ofSize: 11)
+        folderLabel.lineBreakMode = .byTruncatingMiddle
+        folderLabel.maximumNumberOfLines = 1
+        folderLabel.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(folderLabel)
+
+        timeLabel.stringValue = relativeTime(session.epoch)
+        timeLabel.font = NSFont.systemFont(ofSize: 11)
+        timeLabel.alignment = .right
+        timeLabel.translatesAutoresizingMaskIntoConstraints = false
+        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        addSubview(timeLabel)
+
+        NSLayoutConstraint.activate([
+            badge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            badge.centerYAnchor.constraint(equalTo: centerYAnchor),
+            badge.widthAnchor.constraint(equalToConstant: 30),
+            badge.heightAnchor.constraint(equalToConstant: 30),
+            titleLabel.leadingAnchor.constraint(equalTo: badge.trailingAnchor, constant: 10),
+            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 7),
+            titleLabel.trailingAnchor.constraint(
+                lessThanOrEqualTo: timeLabel.leadingAnchor, constant: -8),
+            folderLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            folderLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
+            folderLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            timeLabel.topAnchor.constraint(equalTo: titleLabel.topAnchor, constant: 1),
+        ])
+        toolTip = "\(session.provider) — \(session.title)\n\(session.folder)"
+        updateColors()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { updateColors() }
+    }
+
+    private func updateColors() {
+        if backgroundStyle == .emphasized {
+            titleLabel.textColor = .white
+            folderLabel.textColor = NSColor.white.withAlphaComponent(0.85)
+            timeLabel.textColor = NSColor.white.withAlphaComponent(0.9)
+        } else {
+            titleLabel.textColor = .labelColor
+            folderLabel.textColor = .secondaryLabelColor
+            timeLabel.textColor = .secondaryLabelColor
+        }
+    }
+
+    private static func displayFolder(_ folder: String) -> String {
+        if folder.isEmpty { return "No folder" }
+        let home = NSHomeDirectory()
+        if folder == home { return "~" }
+        if folder.hasPrefix(home + "/") {
+            return "~" + folder.dropFirst(home.count)
+        }
+        return folder
+    }
+}
+
+final class SidebarController: NSObject, NSTableViewDataSource,
+                               NSTableViewDelegate, NSSearchFieldDelegate {
     /// Native sidebar material (translucent, follows the window
     /// appearance) instead of a flat custom-coloured view.
     let view = NSVisualEffectView()
     var onResume: ((AgentSession) -> Void)?
     var onEscape: (() -> Void)?
-    var currentFolder: String = NSHomeDirectory()
+    var currentFolder: String = NSHomeDirectory() {
+        didSet { if !sessions.isEmpty { rebuildRows() } }
+    }
 
     private var table: SidebarTableView!
-    private var statusLabel: NSTextField!
+    private var countLabel: NSTextField!
+    private var searchField: NSSearchField!
+    private var filterControl: NSSegmentedControl!
     private var sessions: [AgentSession] = []
     private enum Row {
         case header(String)
@@ -290,8 +426,18 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         case note(String)
     }
     private var rows: [Row] = []
-    private var groupByFolder = true
-    private var filterThisFolder = false
+    private var isLoading = false
+
+    /// Provider filter; nil means All. Index matches the
+    /// segmented control: All / Codex / Claude / Pi.
+    private var providerFilter: String? {
+        switch filterControl.selectedSegment {
+        case 1: return "Codex"
+        case 2: return "Claude Code"
+        case 3: return "Pi"
+        default: return nil
+        }
+    }
 
     override init() {
         super.init()
@@ -302,25 +448,42 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         view.material = .sidebar
         view.blendingMode = .behindWindow
         view.state = .active
-        let label = NSTextField(labelWithString: "Agent History")
-        label.font = NSFont.boldSystemFont(ofSize: 12)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(label)
+
+        let title = NSTextField(labelWithString: "Agent Sessions")
+        title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
+        title.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(title)
+
+        countLabel = NSTextField(labelWithString: "")
+        countLabel.font = NSFont.systemFont(ofSize: 12)
+        countLabel.textColor = .secondaryLabelColor
+        countLabel.alignment = .right
+        countLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(countLabel)
 
         let refresh = NSButton(
             image: NSImage(systemSymbolName: "arrow.clockwise",
                            accessibilityDescription: "Refresh")!,
             target: self, action: #selector(refreshClicked))
         refresh.bezelStyle = .accessoryBar
-        refresh.toolTip = "Refresh"
+        refresh.toolTip = "Refresh (R)"
         refresh.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(refresh)
 
-        statusLabel = NSTextField(labelWithString: "")
-        statusLabel.font = NSFont.systemFont(ofSize: 10)
-        statusLabel.textColor = .secondaryLabelColor
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(statusLabel)
+        searchField = NSSearchField()
+        searchField.placeholderString = "Search sessions"
+        searchField.delegate = self
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(searchField)
+
+        filterControl = NSSegmentedControl(
+            labels: ["All", "Codex", "Claude", "Pi"],
+            trackingMode: .selectOne,
+            target: self, action: #selector(filterChanged))
+        filterControl.selectedSegment = 0
+        filterControl.segmentDistribution = .fillEqually
+        filterControl.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(filterControl)
 
         table = SidebarTableView()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("session"))
@@ -331,9 +494,9 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         table.backgroundColor = .clear
         table.dataSource = self
         table.delegate = self
-        table.rowHeight = 44
+        table.rowHeight = 52
         table.target = self
-        table.action = #selector(rowClicked) // single click resumes
+        table.doubleAction = #selector(rowDoubleClicked) // double-click resumes
         table.onKey = { [weak self] key in self?.handleKey(key) ?? false }
 
         let scroll = NSScrollView()
@@ -344,20 +507,36 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         scroll.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scroll)
 
+        let footer = NSTextField(
+            labelWithString: "Up/Down select   Return resume   Esc close")
+        footer.font = NSFont.systemFont(ofSize: 10)
+        footer.textColor = .secondaryLabelColor
+        footer.lineBreakMode = .byTruncatingTail
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(footer)
+
         NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
-            refresh.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-            refresh.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            statusLabel.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 2),
-            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
-            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-            scroll.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 4),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            title.topAnchor.constraint(equalTo: view.topAnchor, constant: 12),
+            title.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+            countLabel.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            countLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
+            refresh.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            refresh.trailingAnchor.constraint(equalTo: countLabel.leadingAnchor, constant: -6),
+            searchField.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10),
+            searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            searchField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            filterControl.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
+            filterControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            filterControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            scroll.topAnchor.constraint(equalTo: filterControl.bottomAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
+            scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -4),
+            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
+            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
         ])
-        view.frame = NSRect(x: 0, y: 0, width: 280, height: 600)
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
     }
 
     func focusTable() {
@@ -365,6 +544,34 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 
     @objc private func refreshClicked() { refresh() }
+    @objc private func filterChanged() { rebuildRows() }
+
+    // Live search: filter as the user types.
+    func controlTextDidChange(_ obj: Notification) {
+        rebuildRows()
+    }
+
+    // While typing in search, Up/Down move the selection,
+    // Return resumes, Esc closes — no need to leave the field.
+    func control(_ control: NSControl, textView: NSTextView,
+                 doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(NSResponder.moveDown(_:)):
+            moveSelection(by: 1)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            moveSelection(by: -1)
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            resumeSelected()
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            onEscape?()
+            return true
+        default:
+            return false
+        }
+    }
 
     // Async scan state. All three are touched on the main thread
     // only: refresh() is called from UI actions, and scan results
@@ -391,13 +598,15 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         scanGeneration += 1
         let generation = scanGeneration
         if sessions.isEmpty {
-            statusLabel.stringValue = "Loading sessions..."
+            isLoading = true
+            rebuildRows()
         }
         scanQueue.async { [weak self] in
             let found = AgentHistory.scan()
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.scanInFlight = false
+                self.isLoading = false
                 if generation == self.scanGeneration {
                     let selected = self.selectedSession()
                     self.sessions = found
@@ -420,10 +629,22 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 
     private func restoreSelection(_ selected: AgentSession?) {
-        guard let selected = selected else { return }
+        if let selected = selected {
+            for (index, row) in rows.enumerated() {
+                if case .session(let s) = row,
+                   s.provider == selected.provider, s.id == selected.id {
+                    table.selectRowIndexes(IndexSet(integer: index),
+                                           byExtendingSelection: false)
+                    return
+                }
+            }
+        }
+        selectFirstSession()
+    }
+
+    private func selectFirstSession() {
         for (index, row) in rows.enumerated() {
-            if case .session(let s) = row,
-               s.provider == selected.provider, s.id == selected.id {
+            if case .session = row {
                 table.selectRowIndexes(IndexSet(integer: index),
                                        byExtendingSelection: false)
                 return
@@ -431,46 +652,74 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         }
     }
 
+    private func isCurrentFolder(_ session: AgentSession) -> Bool {
+        if session.folder.isEmpty { return false }
+        if session.folder == currentFolder { return true }
+        // Pi records only the project directory name, so fall
+        // back to comparing the last path component.
+        return (session.folder as NSString).lastPathComponent
+            == (currentFolder as NSString).lastPathComponent
+    }
+
     private func rebuildRows() {
-        var visible = sessions
-        if filterThisFolder {
-            visible = visible.filter {
-                $0.folder == currentFolder
-                    || ($0.folder as NSString).lastPathComponent
-                        == (currentFolder as NSString).lastPathComponent
+        let query = searchField.stringValue
+            .trimmingCharacters(in: .whitespaces).lowercased()
+        let visible = sessions.filter { s in
+            if let provider = providerFilter, s.provider != provider {
+                return false
             }
+            if query.isEmpty { return true }
+            return s.title.lowercased().contains(query)
+                || s.folder.lowercased().contains(query)
+                || s.provider.lowercased().contains(query)
         }
         rows = []
-        if visible.isEmpty {
-            rows.append(.note(filterThisFolder
-                ? "No sessions in this folder. Press F to show all."
-                : "No agent sessions found."))
+        if isLoading && sessions.isEmpty {
+            rows.append(.note("Loading sessions..."))
+        } else if visible.isEmpty {
+            if sessions.isEmpty {
+                rows.append(.note("No agent sessions found.\nCodex, Claude Code and Pi sessions will appear here."))
+            } else {
+                rows.append(.note("No sessions match your search."))
+            }
         } else {
-            let groups = Dictionary(grouping: visible) { s -> String in
-                if groupByFolder {
-                    return s.folder.isEmpty ? "(no folder)"
-                        : (s.folder as NSString).lastPathComponent
-                }
-                return s.provider
+            let here = visible.filter { isCurrentFolder($0) }
+            let recent = visible.filter { !isCurrentFolder($0) }
+            if !here.isEmpty {
+                rows.append(.header("THIS FOLDER"))
+                rows.append(contentsOf: here.map { Row.session($0) })
             }
-            let orderedKeys = groups.keys.sorted { a, b in
-                let ea = groups[a]?.map { $0.epoch }.max() ?? 0
-                let eb = groups[b]?.map { $0.epoch }.max() ?? 0
-                return ea > eb
-            }
-            for key in orderedKeys {
-                rows.append(.header(key))
-                for s in (groups[key] ?? []).sorted(by: { $0.epoch > $1.epoch }) {
-                    rows.append(.session(s))
-                }
+            if !recent.isEmpty {
+                rows.append(.header("RECENT"))
+                rows.append(contentsOf: recent.map { Row.session($0) })
             }
         }
-        rows.append(.note("OpenCode / Hermes history is not read yet (SQLite)."))
-        rows.append(.note("Keys: Return resume · R refresh · F this folder · G group · Esc back"))
-        let mode = groupByFolder ? "by folder" : "by agent"
-        let filter = filterThisFolder ? " · this folder only" : ""
-        statusLabel.stringValue = "\(visible.count) sessions · grouped \(mode)\(filter)"
+        countLabel.stringValue = "\(visible.count)"
         table.reloadData()
+        // Keep a session selected so Return and the arrow keys
+        // always have somewhere to act, unless the current
+        // selection is still a session row.
+        if selectedSession() == nil {
+            selectFirstSession()
+        }
+    }
+
+    private func moveSelection(by delta: Int) {
+        let sessionRows = rows.indices.filter {
+            if case .session = rows[$0] { return true }
+            return false
+        }
+        guard !sessionRows.isEmpty else { return }
+        let current = table.selectedRow
+        let target: Int
+        if delta > 0 {
+            target = sessionRows.first { $0 > current } ?? sessionRows[sessionRows.count - 1]
+        } else {
+            target = sessionRows.last { $0 < current } ?? sessionRows[0]
+        }
+        table.selectRowIndexes(IndexSet(integer: target),
+                               byExtendingSelection: false)
+        table.scrollRowToVisible(target)
     }
 
     private func handleKey(_ key: String) -> Bool {
@@ -481,31 +730,31 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         case "escape":
             onEscape?()
             return true
+        case "down":
+            moveSelection(by: 1)
+            return true
+        case "up":
+            moveSelection(by: -1)
+            return true
         case "r":
             refresh()
             return true
-        case "f":
-            filterThisFolder.toggle()
-            rebuildRows()
-            return true
-        case "g":
-            groupByFolder.toggle()
-            rebuildRows()
+        case "/":
+            view.window?.makeFirstResponder(searchField)
             return true
         default:
             return false
         }
     }
 
-    @objc private func rowClicked() {
+    @objc private func rowDoubleClicked() {
         let row = table.clickedRow
         guard rows.indices.contains(row), case .session(let s) = rows[row] else { return }
         onResume?(s)
     }
 
     private func resumeSelected() {
-        let row = table.selectedRow
-        guard rows.indices.contains(row), case .session(let s) = rows[row] else { return }
+        guard let s = selectedSession() else { return }
         onResume?(s)
     }
 
@@ -519,11 +768,11 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard rows.indices.contains(row) else { return 44 }
+        guard rows.indices.contains(row) else { return 52 }
         switch rows[row] {
-        case .header: return 22
-        case .note: return 30
-        case .session: return 44
+        case .header: return 26
+        case .note: return 52
+        case .session: return 52
         }
     }
 
@@ -532,25 +781,18 @@ final class SidebarController: NSObject, NSTableViewDataSource, NSTableViewDeleg
         guard rows.indices.contains(row) else { return nil }
         switch rows[row] {
         case .header(let title):
-            let field = NSTextField(labelWithString: title.uppercased())
+            let field = NSTextField(labelWithString: title)
             field.font = NSFont.boldSystemFont(ofSize: 10)
             field.textColor = .secondaryLabelColor
             return field
         case .note(let text):
             let field = NSTextField(wrappingLabelWithString: text)
-            field.font = NSFont.systemFont(ofSize: 10)
+            field.font = NSFont.systemFont(ofSize: 11)
             field.textColor = .secondaryLabelColor
-            field.maximumNumberOfLines = 2
+            field.maximumNumberOfLines = 3
             return field
         case .session(let s):
-            let folderName = (s.folder as NSString).lastPathComponent
-            let when = relativeTime(s.epoch)
-            let field = NSTextField(wrappingLabelWithString:
-                "\(s.title)\n\(s.provider) · \(folderName) · \(when)")
-            field.font = NSFont.systemFont(ofSize: 11)
-            field.maximumNumberOfLines = 2
-            field.lineBreakMode = .byTruncatingTail
-            return field
+            return SessionCellView(session: s)
         }
     }
 }

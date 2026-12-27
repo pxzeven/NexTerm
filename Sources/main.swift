@@ -3,7 +3,7 @@ import Cocoa
 // NexTerm — a small native macOS terminal with proper Burmese shaping,
 // split panes, tabs, settings, and a local agent-session history sidebar.
 
-let nexTermVersion = "1.0.2"
+let nexTermVersion = "1.0.3"
 
 final class NexWindow: NSWindow {
     var onTabKey: ((Int) -> Void)?       // Cmd+1..9
@@ -1042,33 +1042,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var whatsNewText: String {
         """
-        NexTerm \(nexTermVersion) — drag in a path, plus hardening
+        NexTerm \(nexTermVersion) — a better agent sidebar
 
         A native macOS terminal built for Burmese developers
         and AI coding agents.
 
-        - Drag a file or folder from Finder into a pane and
-          its shell-quoted path is inserted at the cursor,
-          like Apple Terminal. Type "cd ", drop a folder,
-          and press Enter when ready; dropping never runs
-          a command by itself.
-        - Safer updates: download size limits are enforced
-          while data is streaming in, not after it arrives,
-          and the signed manifest names its signing key
-          (key_id), preparing for a future key rotation
-          without changing the current key.
-        - Script files: a non-executable .bash/.sh/.zsh script
-          now runs under its own shell (or the allowlisted
-          shell in its shebang) instead of always using zsh;
-          .command files use your login shell.
-        - Agent sidebar: history scanning moved off the main
-          thread and reads only the bounded tail of each
-          history file, so large histories no longer freeze
-          the sidebar.
-        - Regression tests cover the terminal parser,
-          Burmese rendering, the PTY layer, agent history,
-          script interpreters and update verification, and
-          run in CI on every change.
+        - The agent sidebar (Cmd+B) was redesigned: search
+          sessions as you type, filter by All / Codex /
+          Claude / Pi, and see this folder's sessions first,
+          then recent ones. Each row shows the agent, title,
+          folder and how long ago it ran.
+        - Keyboard friendly: Up/Down to select, Return to
+          resume, Esc to close. Press / to jump to search.
+          Double-click a session to resume it.
         - Burmese rendering, native tabs and splits, themes,
           search and signed updates work exactly as before.
         - Universal: Apple Silicon and Intel, macOS 13+.
