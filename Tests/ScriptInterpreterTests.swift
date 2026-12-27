@@ -215,6 +215,16 @@ struct ScriptInterpreterTests {
               shellQuoted("/tmp/o'clock") == "'/tmp/o'\\''clock'")
         check("shellQuoted leaves plain path wrapped",
               shellQuoted("/tmp/a b") == "'/tmp/a b'")
+        check("dragged folder inserts quoted path and trailing space",
+              draggedPathInsertion(["/Users/test/My Folder"])
+                  == "'/Users/test/My Folder' ")
+        check("dragged paths are space-separated and quoted",
+              draggedPathInsertion(["/tmp/a b", "/tmp/o'clock"])
+                  == "'/tmp/a b' '/tmp/o'\\''clock' ")
+        check("dragged path insertion never adds a newline",
+              draggedPathInsertion(["/tmp/file"])?.contains("\n") == false)
+        check("empty dragged path list inserts nothing",
+              draggedPathInsertion([]) == nil)
 
         // Login-shell resolution from the environment.
         check("loginShell accepts absolute executable $SHELL",

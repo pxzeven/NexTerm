@@ -18,6 +18,17 @@ func shellQuoted(_ path: String) -> String {
     "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
 }
 
+/// Text inserted when files/folders are dragged from Finder into a
+/// pane, matching Terminal.app's drop-a-path behavior: every path
+/// is shell-quoted, multiple paths are space-separated, and one
+/// trailing space leaves the cursor ready for the next argument.
+/// No newline is included, so dropping never runs a command.
+func draggedPathInsertion(_ paths: [String]) -> String? {
+    let paths = paths.filter { !$0.isEmpty }
+    guard !paths.isEmpty else { return nil }
+    return paths.map(shellQuoted).joined(separator: " ") + " "
+}
+
 enum ScriptInterpreter {
     /// Command typed into a new pane to run the script at `path`,
     /// resolving the execute bit and login shell from the live

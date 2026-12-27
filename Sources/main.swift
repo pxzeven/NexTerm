@@ -3,7 +3,7 @@ import Cocoa
 // NexTerm — a small native macOS terminal with proper Burmese shaping,
 // split panes, tabs, settings, and a local agent-session history sidebar.
 
-let nexTermVersion = "1.0.1"
+let nexTermVersion = "1.0.2"
 
 final class NexWindow: NSWindow {
     var onTabKey: ((Int) -> Void)?       // Cmd+1..9
@@ -1030,6 +1030,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           Cmd+F            Find in scrollback (Enter next, Esc close)
           Cmd+G / Cmd+Shift+G  Find next / previous
           Cmd+click        Open link / file path under cursor
+          Drag from Finder Insert file/folder path at cursor
           Cmd+= / Cmd+-    Bigger / smaller text
           Cmd+0            Actual size
           Shift+PageUp/Dn  Scroll history
@@ -1041,16 +1042,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var whatsNewText: String {
         """
-        NexTerm \(nexTermVersion) — engineering hardening
+        NexTerm \(nexTermVersion) — drag in a path, plus hardening
 
         A native macOS terminal built for Burmese developers
-        and AI coding agents. This release changes no features;
-        it makes the existing ones harder to break.
+        and AI coding agents.
 
-        - Safer updates: download size limits are now enforced
-          while data is streaming in, not after it arrives, so
-          an oversized or hostile response is cut off early.
-          The signed manifest also names its signing key
+        - Drag a file or folder from Finder into a pane and
+          its shell-quoted path is inserted at the cursor,
+          like Apple Terminal. Type "cd ", drop a folder,
+          and press Enter when ready; dropping never runs
+          a command by itself.
+        - Safer updates: download size limits are enforced
+          while data is streaming in, not after it arrives,
+          and the signed manifest names its signing key
           (key_id), preparing for a future key rotation
           without changing the current key.
         - Script files: a non-executable .bash/.sh/.zsh script
@@ -1061,12 +1065,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           thread and reads only the bounded tail of each
           history file, so large histories no longer freeze
           the sidebar.
-        - Regression tests now cover the terminal parser,
+        - Regression tests cover the terminal parser,
           Burmese rendering, the PTY layer, agent history,
           script interpreters and update verification, and
           run in CI on every change.
         - Burmese rendering, native tabs and splits, themes,
-          search and signed updates work exactly as in 1.0.0.
+          search and signed updates work exactly as before.
         - Universal: Apple Silicon and Intel, macOS 13+.
         """
     }

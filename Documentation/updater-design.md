@@ -1,6 +1,6 @@
 # NexTerm — Updater Threat Model & Signed-Manifest Design
 
-Status: **implemented and shipped in 1.0.0; hardened in 1.0.1**
+Status: **implemented and shipped in 1.0.0; hardened in 1.0.2**
 (streaming download caps, `key_id` + trust-list rotation
 readiness — design in §5, current key unchanged). The runtime
 updater verifies the signed manifest before offering an update
@@ -33,7 +33,7 @@ keys are embedded in `Sources/UpdateVerification.swift`.
    leaves the installed app untouched and never opens an
    unverified file.
 
-**Streaming caps (1.0.1).** Manifest, signature and DMG downloads
+**Streaming caps (1.0.2).** Manifest, signature and DMG downloads
 are delegate-based (`URLSessionDataDelegate` /
 `URLSessionDownloadDelegate` in `Sources/UpdateChecker.swift`,
 with the HTTPS redirect guard kept as task delegate). A response
@@ -106,13 +106,13 @@ and `update-manifest.json.sig` (detached Ed25519 signature over the
 }
 ```
 
-`key_id` (schema v1, added in 1.0.1) is the signing key's
+`key_id` (schema v1, added in 1.0.2) is the signing key's
 fingerprint: lowercase hex of the first 8 bytes of SHA-256 over
 the raw public key (16 hex characters), computed identically by
 `UpdateVerification.keyID(forPublicKey:)` and
 `Scripts/sign-manifest.swift`. It only selects which trusted
 key must verify; the signature check is the security decision.
-Manifests published before 1.0.1 have no `key_id` and remain
+Manifests published before 1.0.2 have no `key_id` and remain
 valid (below).
 
 Verification (`Sources/UpdateVerification.swift`, pure Foundation +
@@ -167,7 +167,7 @@ The maintainer generated the real keypair on the release Mac;
 only the public key left that machine, now embedded as the sole
 entry of the ordered trust list
 `UpdateVerification.trustedPublicKeysBase64` (newest last). The
-current key is unchanged by 1.0.1; what 1.0.1 adds is rotation
+current key is unchanged by 1.0.2; what 1.0.2 adds is rotation
 readiness (Phase A below). The generation flow below remains
 the documented procedure for rotation/recovery.
 
@@ -209,11 +209,11 @@ embedded in the app is the base64 of
   compromise/recovery path below (new keypair + manually distributed
   build); the installed app keeps working, only signed updates stop.
 - **Rotation, Phase A — dual-trust readiness (shipped in
-  1.0.1, code only):** the single embedded key became an ordered
+  1.0.2, code only):** the single embedded key became an ordered
   trust list `[currentKey]` (one entry today) plus the manifest
-  `key_id` field (§4). Every install ≥ 1.0.1 can therefore
+  `key_id` field (§4). Every install ≥ 1.0.2 can therefore
   accept a future in-band transition. 1.0.0 installs remain
-  single-key, which is fine: they can still update to 1.0.1
+  single-key, which is fine: they can still update to 1.0.2
   signed by the current key. No key was generated, rotated or
   overwritten for this phase.
 - **Rotation, Phase B — planned rotation (only when the
@@ -282,7 +282,7 @@ filename, unknown architecture, malformed/uppercase SHA-256,
 oversized declared size, checksum mismatch, truncated
 artifact, streaming file verify (valid + corrupted),
 embedded-key parsing + foreign-signature rejection,
-signature-asset base64 decoding, and (1.0.1) `key_id`
+signature-asset base64 decoding, and (1.0.2) `key_id`
 selection: matching `key_id` verifies, wrong/unknown `key_id`
 rejected, a manifest without `key_id` still verifies against
 the trust list.

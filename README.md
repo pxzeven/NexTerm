@@ -55,6 +55,9 @@ giving up privacy.
   manifest. The app verifies the signature and the DMG checksum
   before opening anything, and refuses unsigned or tampered
   releases.
+- **Drag in a path.** Drag a file or folder from Finder into a
+  pane and its shell-quoted path is inserted at the cursor,
+  like Apple Terminal — type `cd `, drop a folder, press Enter.
 - **Selection autoscroll.** Drag a selection past the top or
   bottom edge and the view scrolls with you, so long output can
   be selected in one drag.
@@ -102,6 +105,8 @@ notarization, and this README does not claim otherwise.
   one-click resume.
 - Search over 5,000 lines of scrollback, with match highlighting.
 - Clickable URLs and file paths (Cmd+click), OSC 8 hyperlinks.
+- Finder drag and drop: dropped files/folders insert their
+  shell-quoted paths at the cursor (no Enter is sent).
 - zsh shell integration: prompt marks, Cmd+A selects the current
   input only, Cmd+Shift+A selects the last command's output,
   `COMBINING_CHARS` set so Burmese typing lines up.
@@ -142,6 +147,7 @@ Settings (Cmd+,) offers System, Dark and Light, plus:
 | Cmd+F | Find in scrollback |
 | Cmd+G / Cmd+Shift+G | Next / previous match |
 | Cmd+click | Open URL or file path |
+| Drag from Finder | Insert file/folder path at cursor |
 | Cmd+C / Cmd+V | Copy / paste |
 | Cmd+= / Cmd+− / Cmd+0 | Font larger / smaller / reset |
 | Shift+PageUp / Shift+PageDown | Scroll back / forward |
@@ -266,7 +272,7 @@ releases.
 
 Releases are automated. Bump `nexTermVersion` in
 `Sources/main.swift`, update `CHANGELOG.md`, push to `main`,
-then push a matching tag (for example `v1.0.1`). The release
+then push a matching tag (for example `v1.0.2`). The release
 workflow (`.github/workflows/release.yml`) runs the test
 suites, verifies the tag matches the version in code, builds
 the Universal Binary DMG, signs the update manifest with the
@@ -289,6 +295,6 @@ AppKit, with Burmese shaping via CoreText. No third-party code.
 
 <div align="center">
 
-NexTerm 1.0.1 — a native macOS terminal with correct Burmese rendering
+NexTerm 1.0.2 — a native macOS terminal with correct Burmese rendering
 
 </div>

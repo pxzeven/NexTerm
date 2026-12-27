@@ -1,6 +1,6 @@
 # NexTerm — Engineering Baseline
 
-Version: **1.0.1** · Repo: `pxzeven/NexTerm` (public) · Minimum macOS 13.0
+Version: **1.0.2** · Repo: `pxzeven/NexTerm` (public) · Minimum macOS 13.0
 Signing: ad-hoc only (no Apple Developer Program, not notarized — the
 README states this plainly and documents the Gatekeeper right-click >
 Open path; quarantine is never stripped and Gatekeeper is never
@@ -58,7 +58,7 @@ Build facts:
 - **Updater:** downloads are accepted only against an Ed25519-signed
   manifest verified with the embedded trust list of public keys
   (the manifest's `key_id` names the signing key; one key today,
-  unchanged in 1.0.1); size caps are enforced during transfer,
+  unchanged in 1.0.2); size caps are enforced during transfer,
   and exact size and SHA-256 are verified before the DMG is
   opened. Unsigned releases are refused with no fallback. See
   `Documentation/updater-design.md`.
@@ -99,7 +99,7 @@ CoreText, and drawn at natural width; following cells are
 flow-shifted, with no width cap (a cap caused phrase shrinking).
 Cursor placement inside a phrase uses exact prefix measurement.
 The grouping/flow arithmetic lives in `Sources/MyanmarText.swift`
-(extracted from TerminalView in 1.0.1 with behavior unchanged)
+(extracted from TerminalView in 1.0.2 with behavior unchanged)
 and is covered by `Tests/MyanmarRenderingTests.swift`.
 Font fallback chain: Myanmar MN, Myanmar Sangam MN, Noto Sans
 Myanmar, Padauk, Pyidaungsu. Known limit: the 3 pt below-baseline

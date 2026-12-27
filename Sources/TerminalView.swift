@@ -84,6 +84,10 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
         terminal = Terminal(cols: 80, rows: 24, theme: theme)
         super.init(frame: frame)
         wantsLayer = true
+        // Finder file/folder drops insert shell-quoted paths at
+        // the prompt, like Apple Terminal. Only file URLs are
+        // registered, so text drags and selection are untouched.
+        registerForDraggedTypes([.fileURL])
         updateMetrics()
         terminal.onTitle = { [weak self] t in self?.onTitle?(t) }
         terminal.onReply = { [weak self] bytes in self?.send(bytes) }
@@ -960,6 +964,47 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
             needsDisplay = true
             flashScroller()
         }
+    }
+
+    // MARK: Finder drag and drop
+
+    private func draggedFilePaths(
+        _ sender: NSDraggingInfo) -> [String] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true
+        ]
+        let urls = sender.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        return urls.filter { $0.isFileURL }.map { $0.path }
+    }
+
+    override func draggingEntered(
+        _ sender: NSDraggingInfo) -> NSDragOperation {
+        draggedPathInsertion(draggedFilePaths(sender)) == nil
+            ? [] : .copy
+    }
+
+    override func draggingUpdated(
+        _ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingEntered(sender)
+    }
+
+    override func prepareForDragOperation(
+        _ sender: NSDraggingInfo) -> Bool {
+        draggedPathInsertion(draggedFilePaths(sender)) != nil
+    }
+
+    override func performDragOperation(
+        _ sender: NSDraggingInfo) -> Bool {
+        guard let insertion = draggedPathInsertion(
+            draggedFilePaths(sender)) else { return false }
+        // Dropping into a pane focuses that pane (and its window),
+        // then inserts at the shell cursor without pressing Enter.
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(self)
+        scrollOffset = 0
+        sendText(insertion)
+        return true
     }
 
     // MARK: Copy / paste

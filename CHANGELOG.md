@@ -5,23 +5,25 @@ All notable changes to NexTerm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.2] - 2026-12-28
+
+Drag-and-drop paths plus the engineering hardening originally
+prepared as 1.0.1 (never released separately). No change to
+Burmese rendering behavior.
 
 ### Added
 
+- Drag files and folders from Finder into a terminal pane to
+  insert their shell-quoted paths at the cursor, like Apple
+  Terminal: type `cd `, drop a folder, and the quoted path
+  appears with a trailing space. Multiple items are inserted
+  space-separated, the dropped-on pane takes focus, and no
+  newline is sent, so a drop never runs a command.
 - Automated releases: pushing a `v*` tag runs the release
   workflow, which tests, builds the DMG, signs the update
   manifest with the `NEXTERM_RELEASE_KEY` Actions secret, and
   publishes the GitHub release. Local signed releases via
   `release.command` remain supported.
-
-## [1.0.1] - 2026-12-27
-
-Engineering hardening release. No new features and no change to
-Burmese rendering behavior; the existing behavior is made harder
-to break.
-
-### Added
 
 - Regression test suites for the terminal parser, Burmese
   rendering, the PTY layer, agent-history scanning, and script
