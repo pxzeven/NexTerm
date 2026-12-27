@@ -46,7 +46,13 @@ fi
 # Private key format in Keychain: base64 string of the 32-byte raw
 # Ed25519 seed (Curve25519.Signing.PrivateKey.rawRepresentation).
 # Scripts/sign-manifest.swift reads exactly this format.
-SWIFT_FILE="$(mktemp "${TMPDIR:-/tmp}/nexterm-key.XXXXXX.swift")" \
+# macOS mktemp requires the XXXXXX template at the very end of the
+# path — a suffix after it (e.g. .swift) makes it fail. Create the
+# temp file first, then rename it to add the .swift extension.
+SWIFT_TMP="$(mktemp "${TMPDIR:-/tmp}/nexterm-key.XXXXXX")" \
+  || fail "Could not create temp file."
+SWIFT_FILE="$SWIFT_TMP.swift"
+mv "$SWIFT_TMP" "$SWIFT_FILE" \
   || fail "Could not create temp file."
 trap 'rm -f "$SWIFT_FILE"' EXIT
 
