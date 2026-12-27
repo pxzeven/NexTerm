@@ -46,16 +46,22 @@ struct PTYTests {
             _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
         }
 
-        func send(_ text: String) {
+        /// Write all bytes; false if the write was refused. The
+        /// first send happens immediately after spawn on purpose:
+        /// it must queue, not race the child's slave open (EIO).
+        @discardableResult
+        func send(_ text: String) -> Bool {
             let bytes = Array(text.utf8)
-            bytes.withUnsafeBufferPointer { ptr in
+            return bytes.withUnsafeBufferPointer { ptr in
                 var sent = 0
                 while sent < bytes.count {
                     let n = write(fd, ptr.baseAddress! + sent,
                                   bytes.count - sent)
-                    if n <= 0 { break }
+                    if n < 0 && errno == EINTR { continue }
+                    if n <= 0 { return false }
                     sent += n
                 }
+                return true
             }
         }
 
@@ -155,7 +161,8 @@ struct PTYTests {
         check("spawn /bin/sh returns fd and pid", true)
         // Marker built by arithmetic: the echoed input line
         // contains the expression, only real output has PTY42OK.
-        child.send("echo PTY$((40+2))OK\n")
+        check("first write right after spawn is accepted",
+              child.send("echo PTY$((40+2))OK\n"))
         check("shell output arrives over PTY",
               child.waitFor("PTY42OK"))
         child.send("pwd\n")

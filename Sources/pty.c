@@ -32,16 +32,29 @@ int nex_spawn_pty(const char *shell, int cols, int rows,
     }
     nex_set_winsize(master, cols, rows);
 
+    // Open the slave in the parent, before fork. If the slave is
+    // only opened by the child, input written to the master right
+    // after spawn races the child's open(): on macOS that write
+    // fails with EIO and the first command (a script to run, an
+    // agent session to resume) is silently lost. With the slave
+    // already open, early input queues in the line discipline
+    // until the shell reads it. The parent closes its slave fd
+    // after fork so EOF still arrives when the child exits.
+    int slave = open(slave_name, O_RDWR | O_NOCTTY);
+    if (slave < 0) {
+        close(master);
+        return -1;
+    }
+
     pid_t pid = fork();
     if (pid < 0) {
+        close(slave);
         close(master);
         return -1;
     }
     if (pid == 0) {
         // Child: new session, slave becomes controlling terminal.
         setsid();
-        int slave = open(slave_name, O_RDWR);
-        if (slave < 0) _exit(127);
         ioctl(slave, TIOCSCTTY, 0);
         dup2(slave, STDIN_FILENO);
         dup2(slave, STDOUT_FILENO);
@@ -73,6 +86,7 @@ int nex_spawn_pty(const char *shell, int cols, int rows,
         execl(shell, argv0, (char *)NULL);
         _exit(127);
     }
+    close(slave);
     if (pid_out) *pid_out = pid;
     return master;
 }
