@@ -56,7 +56,7 @@ enum UpdateVerificationError: Error, Equatable {
 
 enum UpdateVerification {
     /// Base64 of the raw 32-byte Ed25519 public key. The private half
-    /// lives only in Liam's Mac Keychain (generated 2026-12-27 via
+    /// lives only in the maintainer's Mac Keychain (generated 2026-12-27 via
     /// make-release-key.command; see updater-design.md, key
     /// lifecycle). Only this public half is ever shared or committed.
     static let embeddedPublicKeyBase64 =

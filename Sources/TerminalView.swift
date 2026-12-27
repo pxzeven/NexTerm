@@ -172,7 +172,7 @@ final class TerminalView: NSView, NSTextInputClient, NSSearchFieldDelegate {
                "NotoSansMyanmar-Regular", "Padauk", "Pyidaungsu"]
         for name in names {
             let font = CTFontCreateWithName(name as CFString, size, nil)
-            var chars: [UniChar] = [0x1000] // က
+            var chars: [UniChar] = [0x1000] // U+1000 MYANMAR LETTER KA (font coverage probe)
             var glyphs: [CGGlyph] = [0]
             if CTFontGetGlyphsForCharacters(font, &chars, &glyphs, 1) && glyphs[0] != 0 {
                 return font

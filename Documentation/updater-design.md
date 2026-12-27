@@ -4,7 +4,7 @@ Date: 2026-12-27 · App version at design time: 2.8.6 · Status:
 **implemented in 2.8.7 (Roadmap Task 4).** The runtime updater
 verifies the signed manifest before offering an update and verifies
 size + SHA-256 before opening the DMG; unsigned releases are refused
-with no fallback. Liam generated the release keypair on his Mac
+with no fallback. The maintainer generated the release keypair on his Mac
 (private key in his Keychain) and the public key is embedded in
 `Sources/UpdateVerification.swift`.
 
@@ -129,7 +129,7 @@ manifest is what makes the checksum meaningful.
 
 ## 5. Key lifecycle
 
-**Done (2026-12-27):** Liam generated the real keypair on his Mac
+**Done (2026-12-27):** The maintainer generated the real keypair on his Mac
 and shared only the public key, now embedded as
 `UpdateVerification.embeddedPublicKeyBase64`. The generation flow
 below remains the documented procedure for rotation/recovery.
@@ -137,14 +137,14 @@ below remains the documented procedure for rotation/recovery.
 Generate — double-click **`make-release-key.command`** in the repo
 root. It is Swift/CryptoKit-only (macOS ships LibreSSL, whose
 Ed25519 support is unreliable — an earlier OpenSSL-based version
-failed on Liam's Mac and was replaced; no external crypto tools are
+failed on the maintainer's Mac and was replaced; no external crypto tools are
 used). It generates the Ed25519 keypair with
 `Curve25519.Signing.PrivateKey`, stores the private key in the macOS
 Keychain (service `com.liam.nexterm.release-key`, account
 `release-signing`, `AfterFirstUnlockThisDeviceOnly`, via the
 Security framework so the key never appears in a process argument),
 self-tests sign/verify against the Keychain copy, and prints
-**only** the raw 32-byte public key (base64) to send to Kyaw Gyi
+**only** the raw 32-byte public key (base64) to embed in the app
 for embedding. If a key already exists it refuses to silently
 overwrite: it can re-show the existing public key, or overwrite
 only after typing `OVERWRITE`. It also offers a one-time Desktop
@@ -163,7 +163,7 @@ reconstructs the key with
 embedded in the app is the base64 of
 `publicKey.rawRepresentation` (44 chars).
 
-- **Storage:** primary copy in Liam's Mac Keychain (the release
+- **Storage:** primary copy in the maintainer's Mac Keychain (the release
   tooling reads it from there, so he never handles the key file);
   one backup copy in a password manager secure note or encrypted
   USB, in a different place. Never in Git, never in chat, never on
@@ -219,5 +219,5 @@ base64 decoding.
 **Honest status:** these tests have **not been run** — the dev
 environment is a Linux VM without `swiftc`/CryptoKit. They were
 written against the CryptoKit API and re-read carefully; first real
-run is `./Tests/run-tests.sh` on Liam's Mac. No test pass is claimed
+run is `./Tests/run-tests.sh` on the maintainer's Mac. No test pass is claimed
 until that output exists.

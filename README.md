@@ -4,8 +4,6 @@
 
 **A native macOS terminal built for Burmese developers and AI coding agents.**
 
-မြန်မာစာ မှန်မှန်ကန်ကန် ပေါ်တဲ့ native macOS terminal။
-
 ![NexTerm](Documentation/poster.webp)
 
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)
@@ -254,6 +252,6 @@ AppKit, with Burmese shaping via CoreText. No third-party code.
 
 <div align="center">
 
-NexTerm 1.0.0 — မြန်မာစာ အမှန်ပေါ်တဲ့ Mac Terminal
+NexTerm 1.0.0 — a native macOS terminal with correct Burmese rendering
 
 </div>

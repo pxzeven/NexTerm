@@ -173,7 +173,7 @@ enum FontDiscovery {
     static func myanmarFamilies() -> [String] {
         myanmarCandidates.filter { name in
             let font = CTFontCreateWithName(name as CFString, 13, nil)
-            var chars: [UniChar] = [0x1000] // က
+            var chars: [UniChar] = [0x1000] // U+1000 MYANMAR LETTER KA (font coverage probe)
             var glyphs: [CGGlyph] = [0]
             return CTFontGetGlyphsForCharacters(font, &chars, &glyphs, 1) && glyphs[0] != 0
         }

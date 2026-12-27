@@ -6,7 +6,7 @@
 # so no external crypto tools are used at all). The private key is stored in
 # the macOS Keychain (service com.liam.nexterm.release-key, account
 # release-signing) as a base64-encoded 32-byte raw seed. Only the
-# public key is printed. Send the printed public key to Kyaw Gyi;
+# public key is printed. Embed the printed public key in the app;
 # keep the private key secret — never share it, never commit it.
 
 set -u
@@ -16,15 +16,14 @@ BACKUP="$HOME/Desktop/NexTerm-release-key-backup.txt"
 
 pause() {
   echo
-  read -n 1 -s -r -p "ပိတ်ဖို့ key တစ်ခုခု နှိပ်ပါ… / Press any key to close…"
+  read -n 1 -s -r -p "Press any key to close…"
   echo
 }
 
 fail() {
   echo
   echo "ERROR: $1" >&2
-  echo "(အပေါ်က error အသေးစိတ်ကို screenshot ရိုက်ပြီး Kyaw Gyi ကို ပို့ပါ)" >&2
-  echo "(Screenshot the error detail above and send it to Kyaw Gyi.)" >&2
+  echo "(See the error detail above.)" >&2
   pause
   exit 1
 }
@@ -35,9 +34,9 @@ echo "==============================================="
 echo
 
 if ! command -v swift >/dev/null 2>&1; then
-  echo "ERROR: swift မတွေ့ဘူး / swift not found." >&2
-  echo "အရင် ဒါကို run ပါ / Run this first:  xcode-select --install" >&2
-  echo "ပြီးရင် ဒီ script ကို ပြန် double-click လုပ်ပါ။" >&2
+  echo "swift not found." >&2
+  echo "Run this first:  xcode-select --install" >&2
+  echo "Then double-click this script again." >&2
   pause
   exit 1
 fi
@@ -48,7 +47,7 @@ fi
 # Ed25519 seed (Curve25519.Signing.PrivateKey.rawRepresentation).
 # Task 4's signing script reads exactly this format.
 SWIFT_FILE="$(mktemp "${TMPDIR:-/tmp}/nexterm-key.XXXXXX.swift")" \
-  || fail "temp file ဆောက်လို့မရဘူး / Could not create temp file."
+  || fail "Could not create temp file."
 trap 'rm -f "$SWIFT_FILE"' EXIT
 
 cat > "$SWIFT_FILE" <<'SWIFT'
@@ -160,87 +159,82 @@ default:
 SWIFT
 
 # --- Existing key? Never silently destroy it. -------------------------
-# stderr is NOT suppressed anywhere below: if Swift fails, Liam sees
-# the real error and can screenshot it.
+# stderr is NOT suppressed anywhere below: if Swift fails, the
+# real error is shown.
 EXISTING_PUB="$(swift "$SWIFT_FILE" check)"
 CHECK_STATUS=$?
 if [ "$CHECK_STATUS" -eq 0 ]; then
-  echo "⚠️  Keychain ထဲမှာ release key ရှိပြီးသား!"
-  echo "    A release key already exists in your Keychain."
+  echo "A release key already exists in your Keychain."
   echo
-  echo "    [s] လက်ရှိ key ရဲ့ public key ကိုပဲ ပြန်ပြ (လုံခြုံတယ်)"
-  echo "        Show the existing public key only (safe)"
-  echo "    [o] အသစ်ဆောက်ပြီး အဟောင်းကို အစားထိုး (အဟောင်း ပျက်မယ်!)"
-  echo "        OVERWRITE with a new key (old key is destroyed!)"
-  echo "    [Enter] ဘာမှမလုပ်ဘဲ ထွက် / Abort (default)"
+  echo "    [s] Show the existing public key only (safe)"
+  echo "    [o] OVERWRITE with a new key (old key is destroyed!)"
+  echo "    [Enter] Abort (default)"
   echo
-  read -r -p "ရွေးပါ / Choose [s/o/Enter]: " CHOICE
+  read -r -p "Choose [s/o/Enter]: " CHOICE
   case "$CHOICE" in
     s|S)
       echo
-      echo "Public key (ဒါပဲ Kyaw Gyi ကို ပို့ပါ / send ONLY this):"
+      echo "Public key:"
       echo
       echo "    $EXISTING_PUB"
       pause
       exit 0
       ;;
     o|O)
-      read -r -p "သေချာလား? အဟောင်း ပြန်မရတော့ဘူး။ OVERWRITE လို့ ရိုက်ပါ: " CONFIRM
-      [ "$CONFIRM" = "OVERWRITE" ] || fail "ရပ်လိုက်ပြီ / Aborted. Existing key untouched."
+      read -r -p "Are you sure? The old key cannot be recovered. Type OVERWRITE: " CONFIRM
+      [ "$CONFIRM" = "OVERWRITE" ] || fail "Aborted. Existing key untouched."
       ;;
     *)
-      echo "ဘာမှမလုပ်ဘဲ ထွက်ပြီ။ / Aborted, nothing changed."
+      echo "Aborted, nothing changed."
       pause
       exit 0
       ;;
   esac
 elif [ "$CHECK_STATUS" -ne 3 ]; then
-  fail "Keychain စစ်လို့မရဘူး / Keychain check failed (exit $CHECK_STATUS)."
+  fail "Keychain check failed (exit $CHECK_STATUS)."
 fi
 
 # --- Generate + store --------------------------------------------------
-echo "Key ဆောက်နေတယ်… / Generating key (CryptoKit)…"
+echo "Generating key (CryptoKit)…"
 PUB="$(swift "$SWIFT_FILE" create)" \
-  || fail "Key ဆောက်လို့မရဘူး / Key generation failed."
-[ "${#PUB}" -eq 44 ] || fail "Public key format မှားနေတယ် (44 chars ဖြစ်ရမယ်, got ${#PUB})."
+  || fail "Key generation failed."
+[ "${#PUB}" -eq 44 ] || fail "Unexpected public key format (expected 44 chars, got ${#PUB})."
 
 swift "$SWIFT_FILE" selftest >/dev/null \
-  || fail "Self-test မအောင်ဘူး / Self-test failed."
-echo "✅ Self-test အောင်တယ် — Keychain က key နဲ့ sign/verify ရတယ်။"
+  || fail "Self-test failed."
+echo "Self-test passed — the Keychain key can sign and verify."
 
 echo
 echo "==============================================="
-echo " ပြီးပြီ! / Done!"
+echo "Done!"
 echo "==============================================="
 echo
-echo "Public key (ဒါပဲ Kyaw Gyi ကို ပို့ပါ / send ONLY this to Kyaw Gyi):"
+echo "Public key (embed this in the app):"
 echo
 echo "    $PUB"
 echo
-echo "Private key က မင်း Mac ရဲ့ Keychain ထဲမှာ သိမ်းပြီးပြီ။"
-echo "ဘယ်သူ့ကိုမှ မပေးနဲ့၊ chat ထဲ မပို့နဲ့၊ Git ထဲ မထည့်နဲ့။"
-echo "The private key is in your macOS Keychain. Never share it."
+echo "The private key is stored in your macOS Keychain."
+echo "Never share it, send it in chat, or commit it to Git."
 echo
 
 # --- Optional backup ---------------------------------------------------
-read -r -p "Backup ဖိုင် Desktop ပေါ် ထုတ်မလား? / Export a backup to Desktop? [y/N]: " BK
+read -r -p "Export a backup to Desktop? [y/N]: " BK
 case "$BK" in
   y|Y)
     if [ -e "$BACKUP" ]; then
-      echo "⚠️  $BACKUP ရှိပြီးသား — အစားမထိုးဘူး။ အရင် ရွှေ့ထားပါ။"
+      echo "$BACKUP already exists — not overwriting. Move it first."
     elif swift "$SWIFT_FILE" export-backup "$BACKUP"; then
-      echo "Backup ထုတ်ပြီးပြီ: $BACKUP"
-      echo "⚠️  အဲဒါကို password manager (သို့) USB ထဲ ရွှေ့ပြီး"
-      echo "    Desktop က ဖိုင်ကို ဖျက်ပစ်ပါ။ Desktop ပေါ် မထားခဲ့နဲ့!"
-      echo "    Move it to a password manager/USB, then DELETE the Desktop copy."
-    else
-      echo "⚠️  Backup ထုတ်လို့မရဘူး (အပေါ်က error ကြည့်ပါ)။"
-      echo "    Key က Keychain ထဲမှာတော့ ရှိပြီးသားပါ။"
+      echo "Backup exported: $BACKUP"
+      echo "Move it to a password manager or USB drive,"
+      echo "    then delete the Desktop copy. Do not leave it there."
+        else
+      echo "Backup export failed (see the error above)."
+      echo "    The key is still safely in your Keychain."
     fi
     ;;
   *)
-    echo "Backup မထုတ်ဘူး။ နောက်မှ လိုရင် ဒီ script ကို ပြန် run ပြီး"
-    echo "public key ပြန်ကြည့်လို့ရတယ်။"
+    echo "No backup exported. Run this script again later"
+    echo "to view the public key again."
     ;;
 esac
 

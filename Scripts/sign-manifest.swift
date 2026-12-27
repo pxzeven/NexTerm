@@ -52,14 +52,14 @@ guard status == errSecSuccess, let keyData = item as? Data,
       seed.count == 32,
       let privateKey = try? Curve25519.Signing.PrivateKey(
         rawRepresentation: seed) else {
-    fail("Release key မတွေ့ဘူး / Release signing key not found in "
+    fail("Release signing key not found in "
         + "Keychain. Run make-release-key.command first "
         + "(double-click it), then re-run release.command.")
 }
 
 // --- Hash the DMG (streaming) -----------------------------------------
 guard let handle = try? FileHandle(forReadingFrom: dmgURL) else {
-    fail("DMG ဖတ်လို့မရဘူး / Cannot read \(dmgPath)")
+    fail("Cannot read \(dmgPath)")
 }
 var hasher = SHA256()
 var size: Int64 = 0
@@ -88,7 +88,7 @@ let manifest: [String: Any] = [
 ]
 guard let manifestData = try? JSONSerialization.data(
     withJSONObject: manifest, options: [.sortedKeys, .prettyPrinted])
-else { fail("Manifest ဆောက်လို့မရဘူး / Could not build manifest") }
+else { fail("Could not build manifest") }
 
 let dir = dmgURL.deletingLastPathComponent()
 let manifestURL = dir.appendingPathComponent("update-manifest.json")
@@ -96,26 +96,26 @@ let signatureURL = dir.appendingPathComponent("update-manifest.json.sig")
 do {
     try manifestData.write(to: manifestURL, options: .atomic)
 } catch {
-    fail("Manifest ရေးလို့မရဘူး / Cannot write manifest: \(error)")
+    fail("Cannot write manifest: \(error)")
 }
 
 // --- Sign exact manifest bytes; verify against public half ------------
 guard let signature = try? privateKey.signature(for: manifestData) else {
-    fail("Sign လုပ်လို့မရဘူး / Signing failed")
+    fail("Signing failed")
 }
 guard privateKey.publicKey.isValidSignature(signature, for: manifestData)
 else {
-    fail("Self-verify fail — signature ကို ပြန်စစ်တာ မအောင်ဘူး။")
+    fail("Self-verify failed: signature did not verify.")
 }
 let signatureText = signature.base64EncodedString() + "\n"
 do {
     try signatureText.write(to: signatureURL, atomically: true,
                             encoding: .utf8)
 } catch {
-    fail("Signature ရေးလို့မရဘူး / Cannot write signature: \(error)")
+    fail("Cannot write signature: \(error)")
 }
 
-print("Signed manifest ပြီးပြီ / Signed manifest ready:")
+print("Signed manifest ready:")
 print("  \(manifestURL.path)")
 print("  \(signatureURL.path)")
 print("  DMG sha256: \(sha256)")

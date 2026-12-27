@@ -1,5 +1,5 @@
 #!/bin/bash
-# NexTerm.app ကို compile လုပ်ပေးတဲ့ script (build.command က ခေါ်သုံးတယ်)။
+# Compiles NexTerm.app (called by build.command).
 
 set -e
 cd "$(dirname "$0")"
@@ -7,31 +7,30 @@ cd "$(dirname "$0")"
 APP="NexTerm.app"
 BIN="$APP/Contents/MacOS/NexTerm"
 
-# Version ကို Sources/main.swift က nexTermVersion တစ်ခုတည်းကနေ ဖတ်တယ်
-# (make-dmg.sh လည်း ဒီနည်းပဲ) — version နှစ်နေရာ ကွဲမနေအောင်။
-# Build number က ဒီနေရာတစ်ခုတည်းမှာပဲ ထားတယ်။
+# Version is read from nexTermVersion in Sources/main.swift (single
+# source of truth, same as make-dmg.sh). Build number lives here only.
 BUILD="27"
 VERSION="$(grep -o 'let nexTermVersion = "[^"]*"' Sources/main.swift | cut -d'"' -f2)"
 case "$VERSION" in
   [0-9]*.[0-9]*.[0-9]*) ;;
   *)
-    echo "ERROR: Version ဖတ်မရဘူး (Sources/main.swift nexTermVersion)။"
-    echo "Build ရပ်လိုက်တယ်။"
+    echo "ERROR: Could not read version (nexTermVersion in Sources/main.swift)."
+    echo "Build stopped."
     exit 1
     ;;
 esac
 
 echo "======================================="
-echo "  NexTerm build လုပ်နေတယ်…"
+echo "  Building NexTerm…"
 echo "======================================="
 echo
 
 if ! command -v swiftc >/dev/null 2>&1; then
-  echo "swiftc မတွေ့ဘူး။ Xcode Command Line Tools အရင် install လုပ်ရမယ်။"
-  echo "Install window ဖွင့်ပေးလိုက်မယ် — ပြီးသွားရင် ဒီ file ကို ထပ် run ပါ။"
+  echo "swiftc not found. Install Xcode Command Line Tools first."
+  echo "Opening the installer — run this file again when it finishes."
   xcode-select --install || true
   echo
-  read -n 1 -s -r -p "ပိတ်ဖို့ key တစ်ခုခု နှိပ်ပါ…"
+  read -n 1 -s -r -p "Press any key to close…"
   exit 1
 fi
 
@@ -64,12 +63,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>Copyright © 2026 Liam. All rights reserved.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <!-- Shell scripts (.command/.sh/.zsh/.bash) ကို NexTerm နဲ့
-         ဖွင့်လို့ရအောင် register လုပ်တယ်။ Handler rank က
-         Alternate ပဲ — default ကို အတင်းမယူဘူး၊ user က
-         Get Info > Open with > Change All နဲ့ ကိုယ်တိုင် ရွေးမှ
-         default ဖြစ်မယ် (macOS မှာ default terminal setting
-         မရှိလို့ ဒီနည်းပဲ ရှိတယ်)။ -->
+    <!-- Register shell scripts (.command/.sh/.zsh/.bash) so they can
+         open in NexTerm. Handler rank is Alternate: NexTerm never
+         claims the default; the user chooses via Get Info > Open
+         with > Change All (macOS has no default-terminal setting). -->
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -97,11 +94,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Universal Binary: Apple Silicon (arm64) + Intel (x86_64) နှစ်ခုလုံး
-# compile လုပ်ပြီး lipo နဲ့ တစ်ခုတည်း ပေါင်းတယ်။ တစ်ခုခု fail ရင်
-# build ကို ရပ်ပစ်တယ် — arm64-only ကို universal လို့ လိမ်မထုတ်ဘူး။
+# Universal Binary: compile arm64 + x86_64 and merge with lipo.
+# Any failure stops the build — never ship arm64-only as universal.
 if ! command -v lipo >/dev/null 2>&1; then
-  echo "ERROR: lipo မတွေ့ဘူး။ Xcode Command Line Tools ပြန်သွင်းပါ:"
+  echo "ERROR: lipo not found. Reinstall Xcode Command Line Tools:"
   echo "  xcode-select --install"
   exit 1
 fi
@@ -122,17 +118,17 @@ trap 'rm -rf "$TMPBIN"' EXIT
 
 compile_arch() {
   local arch="$1"
-  echo "Compile လုပ်နေတယ်… ($arch, ခဏစောင့်ပါ)"
+  echo "Compiling… ($arch, please wait)"
   if ! swiftc -O \
     -target "${arch}-apple-macos13.0" \
     -import-objc-header Sources/pty.h \
     "${SOURCES[@]}" \
     -o "$TMPBIN/NexTerm-$arch"; then
     echo
-    echo "ERROR: $arch compile fail သွားပြီ။"
-    echo "Universal Binary မထုတ်နိုင်လို့ build ရပ်လိုက်တယ်"
-    echo "(arm64-only app ကို universal လို့ မထုတ်ဘူး)။"
-    echo "အပေါ်က compiler error ကို ကြည့်ပြီး ပြင်ပါ။"
+    echo "ERROR: $arch compile failed."
+    echo "Build stopped: could not produce a Universal Binary"
+    echo "(an arm64-only app will not be shipped as universal)."
+    echo "See the compiler error above."
     rm -f "$BIN"
     exit 1
   fi
@@ -141,9 +137,9 @@ compile_arch() {
 compile_arch arm64
 compile_arch x86_64
 
-echo "Universal Binary ပေါင်းနေတယ်… (lipo)"
+echo "Merging Universal Binary… (lipo)"
 if ! lipo -create "$TMPBIN/NexTerm-arm64" "$TMPBIN/NexTerm-x86_64" -o "$BIN"; then
-  echo "ERROR: lipo -create fail သွားပြီ။ Build ရပ်လိုက်တယ်။"
+  echo "ERROR: lipo -create failed. Build stopped."
   rm -f "$BIN"
   exit 1
 fi
@@ -154,14 +150,14 @@ echo "$ARCH_INFO"
 case "$ARCH_INFO" in
   *arm64*x86_64*|*x86_64*arm64*) ;;
   *)
-    echo "ERROR: Universal Binary မဖြစ်ဘူး (arm64 + x86_64 နှစ်ခုလုံး မပါဘူး)။"
-    echo "Build ရပ်လိုက်တယ်။"
+    echo "ERROR: Not a Universal Binary (arm64 + x86_64 not both present)."
+    echo "Build stopped."
     rm -f "$BIN"
     exit 1
     ;;
 esac
 
-# App icon: icon.png ကနေ .icns ထုတ်တယ် (sips + iconutil, macOS မှာ အသင့်ပါ)
+# App icon: build .icns from icon.png (sips + iconutil, built into macOS)
 if [ -f icon.png ]; then
   ICONSET="$(mktemp -d)/AppIcon.iconset"
   mkdir -p "$ICONSET"
@@ -171,33 +167,33 @@ if [ -f icon.png ]; then
   done
   if ! iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"; then
     echo
-    echo "ERROR: App icon (.icns) ထုတ်တာ fail သွားပြီ။"
-    echo "Icon မပါတဲ့ app ကို မထုတ်ဘူး — build ရပ်လိုက်တယ်။"
+    echo "ERROR: App icon (.icns) generation failed."
+    echo "Refusing to ship an app without an icon — build stopped."
     rm -rf "$APP"
     exit 1
   fi
 fi
 
-# Ad-hoc signing: local development build အတွက်ပဲ။ Developer ID
-# မဟုတ်ဘူး၊ notarized လည်း မဟုတ်ဘူး — တခြား Mac မှာ Gatekeeper
-# သတိပေးချက် ပေါ်နိုင်တယ် (README က Gatekeeper section ကြည့်ပါ)။
-echo "Ad-hoc signing လုပ်နေတယ် (local development build — not notarized)…"
+# Ad-hoc signing: local development builds only. Not Developer ID,
+# not notarized — Gatekeeper may warn on other Macs (see the
+# Gatekeeper section in the README).
+echo "Ad-hoc signing (local development build — not notarized)…"
 if ! codesign --force --deep --sign - "$APP"; then
   echo
-  echo "ERROR: Code signing fail သွားပြီ။ Build ရပ်လိုက်တယ်။"
-  echo "Sign မလုပ်ရသေးတဲ့ app ကို install မလုပ်ဘူး။"
+  echo "ERROR: Code signing failed. Build stopped."
+  echo "Refusing to install an unsigned app."
   rm -rf "$APP"
   exit 1
 fi
 
-echo "Signature verify လုပ်နေတယ်…"
+echo "Verifying signature…"
 if ! codesign --verify --deep --strict --verbose=2 "$APP"; then
   echo
-  echo "ERROR: Signature verification fail သွားပြီ။ Build ရပ်လိုက်တယ်။"
-  echo "Verify မအောင်တဲ့ app ကို install မလုပ်ဘူး။"
+  echo "ERROR: Signature verification failed. Build stopped."
+  echo "Refusing to install an app that failed verification."
   rm -rf "$APP"
   exit 1
 fi
 
-echo "Build ပြီးပြီ: $APP (NexTerm $VERSION build $BUILD)"
+echo "Build complete: $APP (NexTerm $VERSION build $BUILD)"
 echo "Ad-hoc signed local build — not notarized, no Developer ID."
