@@ -1,10 +1,10 @@
 import Foundation
 import CryptoKit
 
-// Update verification core (Roadmap Tasks 3-4).
+// Update verification core.
 //
 // Pure, testable verification logic for the signed-manifest updater,
-// wired into UpdateChecker (Task 4). No Cocoa dependency.
+// wired into UpdateChecker. No Cocoa dependency.
 //
 // Design: Documentation/updater-design.md
 
@@ -276,9 +276,8 @@ enum UpdateVerification {
     }
 
     /// Strict dotted-numeric version: 2–4 numeric components, no
-    /// prefix, no suffix. "2.9.0" and "13.0" pass; "v2.9", "2.9.x",
-    /// "2.9.0-beta", "" fail. (The current runtime updater's lenient
-    /// compare, which maps non-numeric parts to 0, is not reused.)
+    /// prefix, no suffix. "1.1.0" and "13.0" pass; "v1.1", "1.1.x",
+    /// "1.1.0-beta", "" fail.
     static func parseVersion(_ s: String) throws -> [Int] {
         let parts = s.split(separator: ".", omittingEmptySubsequences: false)
         guard (2...4).contains(parts.count) else {

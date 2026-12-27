@@ -7,13 +7,13 @@ final class SettingsStore {
     private let defaults = UserDefaults.standard
 
     private init() {
-        // v2.2: text was too small. One-time bump to 14pt for anyone
+        // One-time bump to 14pt for anyone
         // still on the old 13pt default (or smaller).
         if !defaults.bool(forKey: "NexTermV22SizeBump") {
             defaults.set(true, forKey: "NexTermV22SizeBump")
             if fontSize <= 13 { fontSize = 14 }
         }
-        // v2.4: default look now matches Apple Terminal.app (dark
+        // Default look matches Apple Terminal.app (dark
         // background, SF Mono, white block cursor). One-time
         // migration; anything changed afterwards in Settings persists.
         if !defaults.bool(forKey: "NexTermV24NativeLook") {
@@ -25,13 +25,13 @@ final class SettingsStore {
             fontName = "" // auto = SF Mono
             opacity = 1.0
         }
-        // v2.4.1: exact Apple Basic metrics — SF Mono 11pt. One-time;
+        // Exact Apple Basic metrics — SF Mono 11pt. One-time;
         // Cmd+= enlarges afterwards and that choice sticks.
         if !defaults.bool(forKey: "NexTermV241Metrics") {
             defaults.set(true, forKey: "NexTermV241Metrics")
             fontSize = 11
         }
-        // v2.5: themes are System / Dark / Light only. One-time:
+        // One-time:
         // any older saved theme name becomes System.
         if !defaults.bool(forKey: "NexTermV25Themes") {
             defaults.set(true, forKey: "NexTermV25Themes")
@@ -39,7 +39,7 @@ final class SettingsStore {
                 themeName = "System"
             }
         }
-        // v2.5.3: window shape still differed from Apple Terminal
+        // Window shape must match Apple Terminal
         // (narrower + taller at the same 80x24). Saved-size restore
         // is gone entirely — every window opens at the exact 80x24
         // fit — and the font is forced back to 11pt SF Mono regular
@@ -52,7 +52,7 @@ final class SettingsStore {
             defaults.removeObject(forKey: "NexTermWindowContentSize")
             defaults.removeObject(forKey: "NexTermV252WindowSize")
         }
-        // v2.5.4: side-by-side with Apple Terminal, NexTerm at
+        // Side-by-side with Apple Terminal, NexTerm at
         // 11pt / 1.22x was ~4.5% narrower and visibly shorter at
         // the same 80x24 — too small. Apple-implied metrics are
         // cellW ~6.9 / cellH ~15, i.e. 11.5pt SF Mono with 1.30x
@@ -62,7 +62,7 @@ final class SettingsStore {
             fontSize = 11.5
             fontName = "" // auto = SF Mono regular
         }
-        // v2.7: measured Terminal.app cell metrics (SF Mono 11pt:
+        // Measured Terminal.app cell metrics (SF Mono 11pt:
         // 7pt advance, 14pt line height, baseline 11pt) replace
         // the 11.5pt guess, which made the window ~23pt taller
         // than Apple's at the same 80x24. Force 11pt once; later

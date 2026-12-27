@@ -45,7 +45,7 @@ fi
 # Subcommands: check | create | show-public | export-backup <path> | selftest
 # Private key format in Keychain: base64 string of the 32-byte raw
 # Ed25519 seed (Curve25519.Signing.PrivateKey.rawRepresentation).
-# Task 4's signing script reads exactly this format.
+# Scripts/sign-manifest.swift reads exactly this format.
 SWIFT_FILE="$(mktemp "${TMPDIR:-/tmp}/nexterm-key.XXXXXX.swift")" \
   || fail "Could not create temp file."
 trap 'rm -f "$SWIFT_FILE"' EXIT

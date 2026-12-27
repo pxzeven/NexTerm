@@ -1,7 +1,7 @@
 import Cocoa
 
 // Check for Updates via public GitHub Releases with cryptographic
-// verification (Roadmap Task 4, design: Documentation/updater-design.md).
+// verification (design: Documentation/updater-design.md).
 //
 // Flow: latest release -> find update-manifest.json +
 // update-manifest.json.sig assets -> verify Ed25519 signature over the

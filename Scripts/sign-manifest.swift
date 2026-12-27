@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-// NexTerm release manifest signer (Roadmap Task 4).
+// NexTerm release manifest signer.
 //
 // Usage: swift Scripts/sign-manifest.swift <dmg-path> <version>
 //

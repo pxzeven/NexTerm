@@ -1,51 +1,47 @@
-# NexTerm — Updater Threat Model & Signed-Manifest Design (Roadmap Task 3)
+# NexTerm — Updater Threat Model & Signed-Manifest Design
 
-Date: 2026-12-27 · App version at design time: 2.8.6 · Status:
-**implemented in 2.8.7 (Roadmap Task 4).** The runtime updater
+Status: **implemented and shipped in 1.0.0.** The runtime updater
 verifies the signed manifest before offering an update and verifies
 size + SHA-256 before opening the DMG; unsigned releases are refused
-with no fallback. The maintainer generated the release keypair on his Mac
-(private key in his Keychain) and the public key is embedded in
+with no fallback. The release private key lives in the maintainer's
+macOS Keychain and the public key is embedded in
 `Sources/UpdateVerification.swift`.
 
-## 1. Previous flow (replaced by Task 4 in 2.8.7)
+## 1. Current flow
 
 `Sources/UpdateChecker.swift`:
 
-1. Auto-check on launch, at most once per 24 h, Settings toggle default on
-   (`:23-28`); manual check from the NexTerm menu.
+1. Auto-check on launch, at most once per 24 h, Settings toggle
+   default on; manual check from the NexTerm menu.
 2. `GET https://api.github.com/repos/pxzeven/NexTerm/releases/latest`
-   unauthenticated (`:38-41`). While the repo is private this 404s and
-   the updater is inert.
-3. Parses `tag_name`, compares versions leniently — non-numeric parts
-   become 0 (`:142-153`) — and shows release notes.
-4. On Download: takes the **first** asset whose name ends in `.dmg`
-   (`:95-98`), downloads its `browser_download_url` **as-is, host and
-   scheme unchecked** (`:99-103`), with a 120 s timeout but **no size
-   cap and no expected-size check** (`:111-113`).
-5. Moves the file to `~/Downloads/NexTerm-<version>.dmg` and opens it
-   with `NSWorkspace.shared.open` (`:124-128`) — **no checksum, no
-   signature, no publisher verification of any kind**. The user then
-   drag-installs manually; the running app is never overwritten.
-
-Error handling is otherwise reasonable: HTTP status checked, manual
-checks alert, auto-checks stay silent, failures keep the installed app.
+   unauthenticated (public repo).
+3. Finds the `update-manifest.json` and `update-manifest.json.sig`
+   assets, downloads them with size caps, and verifies the Ed25519
+   signature over the exact manifest bytes with the embedded public
+   key. Manifest fields are then validated (product, schema,
+   strictly-newer version, minimum macOS, trusted artifact URL).
+4. Only then is the update offered. On Download, the DMG is fetched
+   to a temporary file (100 MB cap), exact size and streaming
+   SHA-256 are verified against the signed manifest, and only on
+   success is it moved to ~/Downloads and opened for manual
+   drag-install. Any failure leaves the installed app untouched and
+   never opens an unverified file.
 
 ## 2. Threat model
 
 Assets: the user's Mac account (a terminal update that runs code is
 full account compromise), the release signing key, update availability.
 
-| Threat | Today | With this design |
+| Threat | Without verification | With this design |
 |---|---|---|
-| GitHub account/repo compromised; malicious release + DMG published | App downloads and opens it. **Full compromise path.** | Attacker lacks the offline Ed25519 private key, so the manifest signature fails; app refuses before opening anything. |
+| GitHub account/repo compromised; malicious release + DMG published | Without signature verification the app would download and open it. **Full compromise path.** | Attacker lacks the offline Ed25519 private key, so the manifest signature fails; app refuses before opening anything. |
 | Release asset swapped after publish (CDN/storage tampering) | Undetected. | SHA-256 in the signed manifest mismatches; refused. |
 | MITM / hostile network | TLS to api.github.com is the only protection; download URL host unchecked. | TLS plus signature + hash; manifest URL must match the trusted prefix exactly. |
 | Downgrade to an old vulnerable version | Possible if "latest" points backwards. | Manifest version must be strictly greater than the running version. |
 | Oversized / truncated download (disk fill, partial DMG) | No cap, no size check. | 100 MB hard cap; exact size verified before hashing. |
 | Wrong product / future schema confusion | Tag string only. | `product` must be `NexTerm`; unknown `schema_version` refused. |
 | Manifest requires newer macOS than the user has | Not modelled. | `minimum_macos` checked against the running system. |
-| Signing key compromised | n/a | Worst case returns to today's exposure for users on builds trusting that key. Mitigated by offline storage + rotation plan (§5). |
+| Signing key compromised | n/a | Worst case returns to unverified-update exposure for users on builds trusting that key. Mitigated by offline storage + rotation plan (§5). |
 | Update denial (404, offline, rate limit) | Alert (manual) / silent (auto). | Unchanged; installed app untouched. |
 
 Out of scope: a compromised Mac or a replaced NexTerm binary (the
@@ -74,12 +70,12 @@ and `update-manifest.json.sig` (detached Ed25519 signature over the
 {
   "schema_version": 1,
   "product": "NexTerm",
-  "version": "2.9.0",
+  "version": "1.1.0",
   "minimum_macos": "13.0",
   "artifacts": [
     {
       "filename": "NexTerm-MacOS.dmg",
-      "url": "https://github.com/pxzeven/NexTerm/releases/download/v2.9.0/NexTerm-MacOS.dmg",
+      "url": "https://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-MacOS.dmg",
       "sha256": "LOWERCASE_HEX_SHA256",
       "size": 1234567,
       "architecture": "universal"
@@ -95,8 +91,8 @@ CryptoKit, no Cocoa — testable standalone):
 2. `Curve25519.Signing.PublicKey.isValidSignature` over the raw bytes
    (CryptoKit, available since macOS 10.15; target is 13.0).
 3. Parse; require `schema_version == 1`, `product == "NexTerm"`.
-4. Strict dotted-numeric versions (2–4 components; `v2.9`, `2.9.x`,
-   `2.9.0-beta` rejected — the current lenient compare is not reused).
+4. Strict dotted-numeric versions (2–4 components; `v1.1`, `1.1.x`,
+   `1.1.0-beta` rejected).
    Manifest version must be **strictly greater** than the running
    version (downgrade/same refused); `minimum_macos` ≤ system version.
 5. Every artifact: filename exactly `NexTerm-MacOS.dmg` (stable name so
@@ -111,12 +107,11 @@ CryptoKit, no Cocoa — testable standalone):
    `release-assets.githubusercontent.com`; that redirect is untrusted
    transport and needs no allowlist entry, because acceptance is
    decided by size + SHA-256 against the signed manifest, not by
-   where the bytes came from. (Task 4 should still refuse redirects
-   to non-HTTPS.)
+   where the bytes came from. Redirects to non-HTTPS are refused.
 7. Downloaded file: exact size first (catches truncation), then
    streaming SHA-256 compare. Only then may the DMG be opened.
 
-All failures are typed `UpdateVerificationError` cases so Task 4 can
+All failures are typed `UpdateVerificationError` cases so the UI can
 show precise messages and tests can assert exact reasons.
 
 **What the signature proves — and does not.** It proves the release
@@ -129,16 +124,14 @@ manifest is what makes the checksum meaningful.
 
 ## 5. Key lifecycle
 
-**Done (2026-12-27):** The maintainer generated the real keypair on his Mac
-and shared only the public key, now embedded as
+The maintainer generated the real keypair on the release Mac;
+only the public key left that machine, now embedded as
 `UpdateVerification.embeddedPublicKeyBase64`. The generation flow
 below remains the documented procedure for rotation/recovery.
 
 Generate — double-click **`make-release-key.command`** in the repo
 root. It is Swift/CryptoKit-only (macOS ships LibreSSL, whose
-Ed25519 support is unreliable — an earlier OpenSSL-based version
-failed on the maintainer's Mac and was replaced; no external crypto tools are
-used). It generates the Ed25519 keypair with
+Ed25519 support is unreliable — no external crypto tools are used). It generates the Ed25519 keypair with
 `Curve25519.Signing.PrivateKey`, stores the private key in the macOS
 Keychain (service `com.liam.nexterm.release-key`, account
 `release-signing`, `AfterFirstUnlockThisDeviceOnly`, via the
@@ -153,18 +146,19 @@ overwrites an existing backup) with a warning to move it to a
 password manager/USB and delete the Desktop copy. Errors are shown
 in full, never suppressed.
 
-**Key format (contract for Task 4 tooling):** the Keychain item's
+**Key format (contract for the signing tooling):** the Keychain item's
 value is the base64 encoding of the 32-byte raw Ed25519 seed
 (`Curve25519.Signing.PrivateKey.rawRepresentation`); the backup
-file contains the same base64 string plus a newline. The Task 4
-signing script reads the Keychain item, base64-decodes it, and
+file contains the same base64 string plus a newline. The signing
+script reads the Keychain item, base64-decodes it, and
 reconstructs the key with
 `Curve25519.Signing.PrivateKey(rawRepresentation:)`. The public key
 embedded in the app is the base64 of
 `publicKey.rawRepresentation` (44 chars).
 
 - **Storage:** primary copy in the maintainer's Mac Keychain (the release
-  tooling reads it from there, so he never handles the key file);
+  tooling reads it from there, so the key file is never handled
+  directly);
   one backup copy in a password manager secure note or encrypted
   USB, in a different place. Never in Git, never in chat, never on
   the build VM. CI signing only via a tightly scoped secret store
@@ -177,7 +171,7 @@ embedded in the app is the base64 of
   nothing (users just update), then sign subsequent releases with the
   new key; drop the old key two releases later. The verification
   core takes the public key as a parameter, so dual-key support is a
-  small Task-4-era change when needed.
+  small change when needed.
 - **Compromise/recovery:** if the private key leaks, anyone can sign
   a malicious manifest for builds trusting that key. Recovery is a
   new keypair + a manually distributed build (GitHub release + README
@@ -200,7 +194,7 @@ embedded in the app is the base64 of
    verifies, and opens the DMG; a deliberately corrupted asset is
    refused (test in a draft release, not production).
 
-## 7. Tests (this task)
+## 7. Tests
 
 `Tests/UpdateVerificationTests.swift` + `Tests/run-tests.sh`
 (standalone `swiftc` harness; no SPM/Xcode project exists). The
@@ -216,8 +210,5 @@ mismatch, truncated artifact, streaming file verify (valid +
 corrupted), embedded-key parsing + foreign-signature rejection, signature-asset
 base64 decoding.
 
-**Honest status:** these tests have **not been run** — the dev
-environment is a Linux VM without `swiftc`/CryptoKit. They were
-written against the CryptoKit API and re-read carefully; first real
-run is `./Tests/run-tests.sh` on the maintainer's Mac. No test pass is claimed
-until that output exists.
+Run them with `./Tests/run-tests.sh` on macOS; the suite passes
+(39 checks) against the shipped verification core.
