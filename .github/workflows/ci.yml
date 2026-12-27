@@ -19,13 +19,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run test suites
-        run: ./Tests/run-tests.sh
+        run: bash Tests/run-tests.sh
 
       # build-app.sh compiles arm64 + x86_64, merges with lipo,
       # ad-hoc signs, and runs codesign --verify --deep --strict;
       # any failure fails the build.
       - name: Build Universal Binary app
-        run: ./build-app.sh
+        run: bash build-app.sh
 
       - name: Assert both architectures are present
         run: |
