@@ -4,6 +4,8 @@
 
 **A native macOS terminal built for Burmese developers and AI coding agents.**
 
+**မြန်မာစာ မှန်မှန်ကန်ကန် ပေါ်တဲ့ macOS terminal**
+
 ![NexTerm](Documentation/poster.webp)
 
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)
@@ -32,7 +34,9 @@ giving up privacy.
   phrase at its natural width, so kinzi, medials, vowel signs and
   tone marks land in the right place. Typing with a Myanmar
   keyboard (IME), cursor placement, selection, search and
-  copy/paste all work with the shaped text.
+  copy/paste all work with the shaped text. For example,
+  မင်္ဂလာပါ၊ မြန်မာစာ မှန်မှန်ကန်ကန် ပေါ်ပါတယ် — kinzi,
+  medials and tone marks included, exactly as written.
 - **Native macOS feel.** Real window tabs with the "+" button,
   split panes, source-list sidebar, native settings panel, and
   Apple Terminal's metrics and look (80×24 by default). Only the
