@@ -31,8 +31,8 @@ let dmgPath = args[1]
 let version = args[2]
 let dmgURL = URL(fileURLWithPath: dmgPath)
 let filename = dmgURL.lastPathComponent
-guard filename == "NexTerm-\(version).dmg" else {
-    fail("DMG filename must be NexTerm-\(version).dmg (got \(filename))")
+guard filename == "NexTerm-MacOS.dmg" else {
+    fail("DMG filename must be NexTerm-MacOS.dmg (got \(filename))")
 }
 
 // --- Read private key from Keychain (never printed) -------------------

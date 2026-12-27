@@ -18,7 +18,8 @@ mkdir -p "$STAGE"
 cp -R "NexTerm.app" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 
-DMG="NexTerm-${VERSION}.dmg"
+# Stable filename so releases/latest/download/NexTerm-MacOS.dmg always works.
+DMG="NexTerm-MacOS.dmg"
 rm -f "$DMG"
 hdiutil create -volname "NexTerm" -srcfolder "$STAGE" \
   -ov -format UDZO "$DMG" >/dev/null

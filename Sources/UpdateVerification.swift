@@ -172,10 +172,8 @@ enum UpdateVerification {
     static func validate(_ artifact: UpdateManifest.Artifact,
                          manifestVersion: String) throws {
         // Filename: plain basename, expected naming, no traversal.
-        let allowedNames = [
-            "NexTerm-\(manifestVersion).dmg",
-            "NexTerm-\(manifestVersion)-universal.dmg",
-        ]
+        // Stable filename: releases/latest/download/NexTerm-MacOS.dmg
+        let allowedNames = ["NexTerm-MacOS.dmg"]
         guard allowedNames.contains(artifact.filename) else {
             throw UpdateVerificationError.malformedArtifact(artifact.filename)
         }

@@ -60,9 +60,10 @@ giving up privacy.
 
 ## Download and install
 
-Download `NexTerm-MacOS.dmg` from
-[GitHub Releases](https://github.com/pxzeven/NexTerm/releases),
-open it, and drag **NexTerm** into **Applications**.
+Download **[NexTerm-MacOS.dmg](https://github.com/pxzeven/NexTerm/releases/latest/download/NexTerm-MacOS.dmg)**
+(always the latest release), open it, and drag **NexTerm** into
+**Applications**. All versions are on
+[GitHub Releases](https://github.com/pxzeven/NexTerm/releases).
 
 **Requirements:** macOS 13 or later. Universal Binary — one app
 for Apple Silicon and Intel Macs.

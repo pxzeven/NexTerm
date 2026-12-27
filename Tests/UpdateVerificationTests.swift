@@ -49,7 +49,7 @@ struct UpdateVerificationTests {
         architecture: String = "universal",
         artifactBytes: Data
     ) -> Data {
-        let name = filename ?? "NexTerm-\(version).dmg"
+        let name = filename ?? "NexTerm-MacOS.dmg"
         let object: [String: Any] = [
             "schema_version": schema,
             "product": product,
@@ -176,8 +176,8 @@ struct UpdateVerificationTests {
 
         // 9. Malformed versions.
         for bad in ["v1.1.0", "1.1.x", "1.1.0-beta", "2", ""] {
-            let data = manifestData(version: bad, filename: "NexTerm-1.1.0.dmg",
-                                    url: "https://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-1.1.0.dmg",
+            let data = manifestData(version: bad, filename: "NexTerm-MacOS.dmg",
+                                    url: "https://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-MacOS.dmg",
                                     artifactBytes: artifactBytes)
             expectError("malformed version '\(bad)' rejected",
                         .malformedVersion(bad)) {
@@ -198,11 +198,11 @@ struct UpdateVerificationTests {
 
         // 11. Untrusted URLs: other host, http, other repo, query.
         let badURLs = [
-            "https://evil.example.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-1.1.0.dmg",
-            "http://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-1.1.0.dmg",
-            "https://github.com/someoneelse/NexTerm/releases/download/v1.1.0/NexTerm-1.1.0.dmg",
-            "https://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-1.1.0.dmg?x=1",
-            "https://github.com/pxzeven/NexTerm/releases/download/v0.9.0/NexTerm-1.1.0.dmg",
+            "https://evil.example.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-MacOS.dmg",
+            "http://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-MacOS.dmg",
+            "https://github.com/someoneelse/NexTerm/releases/download/v1.1.0/NexTerm-MacOS.dmg",
+            "https://github.com/pxzeven/NexTerm/releases/download/v1.1.0/NexTerm-MacOS.dmg?x=1",
+            "https://github.com/pxzeven/NexTerm/releases/download/v0.9.0/NexTerm-MacOS.dmg",
         ]
         for bad in badURLs {
             let data = manifestData(url: bad, artifactBytes: artifactBytes)
@@ -214,10 +214,10 @@ struct UpdateVerificationTests {
 
         // 12. Malformed artifact metadata.
         do {
-            let badName = manifestData(filename: "../NexTerm-1.1.0.dmg",
+            let badName = manifestData(filename: "../NexTerm-MacOS.dmg",
                                        artifactBytes: artifactBytes)
             expectError("path-traversal filename rejected",
-                        .malformedArtifact("../NexTerm-1.1.0.dmg")) {
+                        .malformedArtifact("../NexTerm-MacOS.dmg")) {
                 _ = try verify(badName)
             }
             let badArch = manifestData(architecture: "ppc",

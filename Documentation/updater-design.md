@@ -78,8 +78,8 @@ and `update-manifest.json.sig` (detached Ed25519 signature over the
   "minimum_macos": "13.0",
   "artifacts": [
     {
-      "filename": "NexTerm-2.9.0.dmg",
-      "url": "https://github.com/pxzeven/NexTerm/releases/download/v2.9.0/NexTerm-2.9.0.dmg",
+      "filename": "NexTerm-MacOS.dmg",
+      "url": "https://github.com/pxzeven/NexTerm/releases/download/v2.9.0/NexTerm-MacOS.dmg",
       "sha256": "LOWERCASE_HEX_SHA256",
       "size": 1234567,
       "architecture": "universal"
@@ -99,8 +99,9 @@ CryptoKit, no Cocoa — testable standalone):
    `2.9.0-beta` rejected — the current lenient compare is not reused).
    Manifest version must be **strictly greater** than the running
    version (downgrade/same refused); `minimum_macos` ≤ system version.
-5. Every artifact: filename exactly `NexTerm-<version>.dmg` or
-   `NexTerm-<version>-universal.dmg` (no traversal), architecture in
+5. Every artifact: filename exactly `NexTerm-MacOS.dmg` (stable name so
+   `releases/latest/download/NexTerm-MacOS.dmg` always works; no
+   traversal), architecture in
    {universal, arm64, x86_64}, `0 < size ≤ 100 MB`, SHA-256 is 64
    lowercase hex chars.
 6. Artifact URL must equal
